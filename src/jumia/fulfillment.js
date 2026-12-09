@@ -25,20 +25,20 @@ export async function fulfillOrder(vendorId, orderId) {
     const orderItemIds = items.map(i => i.order_item_id).filter(Boolean);
     if (!orderItemIds.length) return { ok: false, stage: 'items', reason: 'No items' };
 
-    // 1. Pack (using correct payload)
+    // 1. PACK (v2)
     await packOrders(vendorId, orderItemIds, vendor.preferred_hub_id);
     
-    // 2. Mark ready to ship
+    // 2. MARK READY TO SHIP (only after pack succeeds)
     await markReadyToShip(vendorId, orderItemIds);
     
-    // 3. Read-back verification
+    // 3. VERIFY
     await new Promise(r => setTimeout(r, 1500));
     const verifyItems = await getOrderItems(vendorId, orderId);
     if (!verifyItems.every(i => ['ready_to_ship', 'READY_TO_SHIP', 'packed'].includes(String(i.status).toLowerCase()))) {
       return { ok: false, stage: 'verify', reason: 'Jumia did not update status to ready-to-ship.' };
     }
     
-    // 4. Print Label
+    // 4. PRINT LABEL
     const labelRes = await printLabels(vendorId, orderItemIds);
     const labels = labelRes?.labels || labelRes?.data || [];
     if (!labels.length) return { ok: false, stage: 'label', reason: 'Empty label response' };
