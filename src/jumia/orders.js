@@ -15,7 +15,7 @@ export async function jumiaFetch(vendorId, path, options = {}) {
   const base = config.jumia.countryBases[vendor?.jumia_country] || config.jumia.apiBase;
   
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 10000);
+  const timeoutId = setTimeout(() => controller.abort(), 15000);
 
   try {
     const resp = await fetch(`${base}${path}`, { 
@@ -35,7 +35,7 @@ export async function jumiaFetch(vendorId, path, options = {}) {
 
 export async function fetchRecentOrders(vendorId, createdAfter) {
   const params = new URLSearchParams();
-  if (createdAfter) params.set('created_after', createdAfter.toISOString());
+  if (createdAfter) params.set('createdAfter', createdAfter.toISOString()); // Note: camelCase createdAfter
   const data = await jumiaFetch(vendorId, `/orders?${params}`);
   const orders = data?.orders || data || [];
 
@@ -62,55 +62,56 @@ export async function fetchOrdersByStatus(vendorId, status) {
 }
 
 export async function getOrderItems(vendorId, orderId) {
+  // Python: GET /orders/items?orderId=...
   const data = await jumiaFetch(vendorId, `/orders/items?orderId=${orderId}`);
-  if (Array.isArray(data) && data.length > 0 && data[0].items) {
-    return data.flatMap(group => (group.items || []).map(item => ({
-      ...item,
-      // Extract the exact order_item_id as per docs
-      order_item_id: item.order_item_id || item.orderItemId || item.id
-    })));
+  
+  // Python expects data.items
+  if (data && data.items) return data.items;
+  if (Array.isArray(data) && data.length > 0 && data[0].items) return data.flatMap(g => g.items);
+  return Array.isArray(data) ? data : [];
+}
+
+export async function getShipmentProviders(vendorId, orderItemIds) {
+  // Python: POST /orders/shipment-providers with { orderItemIds: [...] }
+  const data = await jumiaFetch(vendorId, '/orders/shipment-providers', {
+    method: 'POST',
+    body: JSON.stringify({ orderItemIds })
+  });
+  return Array.isArray(data) ? data : data?.shipmentProviders || [];
+}
+
+export async function packItems(vendorId, orderItemIds, shippingProvider = null, deliveryType = 'DROPOFF', trackingCode = null) {
+  const payload = { orderItemIds, deliveryType };
+  if (shippingProvider) payload.shippingProvider = shippingProvider;
+  if (trackingCode) payload.trackingCode = trackingCode;
+
+  try {
+    return await jumiaFetch(vendorId, '/v2/orders/pack', { method: 'POST', body: JSON.stringify(payload) });
+  } catch (e) {
+    return await jumiaFetch(vendorId, '/orders/pack', { method: 'POST', body: JSON.stringify(payload) });
   }
-  return [];
 }
 
-export async function getShipmentProviders(vendorId, orderItemId) {
-  if (!orderItemId) throw new Error('Missing order_item_id');
-  // DOCS: Use order_item_id (snake_case) exactly as specified in the OpenAPI schema
-  const data = await jumiaFetch(vendorId, `/orders/shipment-providers?order_item_id=${encodeURIComponent(orderItemId)}`);
-  return Array.isArray(data) ? data : data?.shipment_providers || data?.shipmentProviders || [];
-}
-
-export async function packOrders(vendorId, orderItemIds, providerId) {
-  // DOCS: order_items: [{"id": "", "shipmentProviderId": "..."}]
-  const orderItems = orderItemIds.map(id => ({ id, shipmentProviderId: providerId }));
-  return jumiaFetch(vendorId, '/orders/pack', { 
+export async function printLabels(vendorId, orderItemIds) {
+  return jumiaFetch(vendorId, '/orders/print-labels', { 
     method: 'POST', 
-    body: JSON.stringify({ order_items: orderItems }) 
+    body: JSON.stringify({ orderItemIds }) 
   });
 }
 
 export async function markReadyToShip(vendorId, orderItemIds) {
-  // DOCS: order_item_ids (snake_case)
   return jumiaFetch(vendorId, '/orders/ready-to-ship', { 
     method: 'POST', 
-    body: JSON.stringify({ order_item_ids: orderItemIds }) 
-  });
-}
-
-export async function printLabels(vendorId, orderItemIds) {
-  // DOCS: order_item_ids (snake_case)
-  return jumiaFetch(vendorId, '/orders/print-labels', { 
-    method: 'POST', 
-    body: JSON.stringify({ order_item_ids: orderItemIds }) 
+    body: JSON.stringify({ orderItemIds }) 
   });
 }
 
 export async function cancelOrder(vendorId, orderId) {
   const items = await getOrderItems(vendorId, orderId);
-  const orderItemIds = items.map(i => i.order_item_id).filter(Boolean);
+  const orderItemIds = items.map(i => i.id).filter(Boolean);
   if (!orderItemIds.length) throw new Error('No items found to cancel.');
   return jumiaFetch(vendorId, '/orders/cancel', { 
-    method: 'PUT', 
-    body: JSON.stringify({ order_item_ids: orderItemIds }) 
+    method: 'POST', 
+    body: JSON.stringify({ orderItemIds }) 
   });
 }

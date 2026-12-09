@@ -212,7 +212,7 @@ async function handleCallbackQuery(ctx) {
 
     await ctx.editMessageText(`⏳ Processing Order #${orderId}... (Packing & Generating Label)`);
     try {
-      const result = await fulfillOrder(vendor.id, orderId);
+      const result = await fulfillOrder(vendor.id, orderId, null);
       if (result.ok) {
         const buffer = Buffer.from(result.label.base64, 'base64');
         await ctx.replyWithDocument(new InputFile(buffer, `label-${orderId}.pdf`), { 
