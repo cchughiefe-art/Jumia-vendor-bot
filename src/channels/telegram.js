@@ -4,7 +4,7 @@ import db from '../db.js';
 import { config } from '../config.js';
 import { validateCredentials, storeVendorCredentials } from '../jumia/auth.js';
 import { cancelOrder, fetchOrdersByStatus, getOrderItems } from '../jumia/orders.js';
-import { fetchEligibleHubs } from '../jumia/fulfillment.js';
+import { fetchEligibleHubs, fulfillOrder } from '../jumia/fulfillment.js';
 import crypto from 'node:crypto';
 
 let bot = null; const pendingCancellations = new Map(); let pendingBroadcast = null;
@@ -152,7 +152,6 @@ async function handleCallbackQuery(ctx) {
       const items = await getOrderItems(vendor.id, orderId); 
       let text = `Order #${orderId}\n\n`;
       
-      // Extract correct product name and quantity
       items.forEach(i => {
         const name = i.productName || i.name || i.product?.name || 'Item';
         const qty = i.quantity || 1;
@@ -161,9 +160,40 @@ async function handleCallbackQuery(ctx) {
         text += `• ${name} × ${qty} · ${price} · ${status}\n`;
       });
       
-      const keyboard = new InlineKeyboard().text('🗑️ Cancel Order', `request_cancel_${orderId}`).row().text('⬅️ Back', 'orders_all_1').text('🏠 Dashboard', 'dashboard_refresh');
+      // ADDED: Mark as Ready to Ship button
+      const keyboard = new InlineKeyboard()
+        .text('🚚 Mark as Ready to Ship', `fulfill_order_${orderId}`).row()
+        .text('🗑️ Cancel Order', `request_cancel_${orderId}`).row()
+        .text('⬅️ Back', 'orders_all_1').text('🏠 Dashboard', 'dashboard_refresh');
+      
       await ctx.editMessageText(text, { reply_markup: keyboard });
     } catch (e) { await ctx.editMessageText(`Failed to load: ${e.message}`); }
+    return;
+  }
+
+  // ADDED: Handler for the Mark as Ready to Ship button
+  if (data.startsWith('fulfill_order_')) {
+    const orderId = data.split('_')[2];
+    
+    if (!vendor.preferred_hub_id) {
+      return ctx.reply('⚠️ You need to set a default hub first. Go to Settings -> Change Default Hub.');
+    }
+
+    await ctx.editMessageText(`⏳ Processing Order #${orderId}... (Packing & Generating Label)`);
+    try {
+      const result = await fulfillOrder(vendor.id, orderId);
+      if (result.ok) {
+        const buffer = Buffer.from(result.label.base64, 'base64');
+        await ctx.replyWithDocument(new InputFile(buffer, `label-${orderId}.pdf`), { 
+          caption: `✅ Order #${orderId} is Ready to Ship!\n${result.label.trackingNo ? `Tracking: ${result.label.trackingNo}` : ''}` 
+        });
+        await ctx.editMessageText(`✅ Order #${orderId} successfully marked as Ready to Ship.`);
+      } else {
+        await ctx.editMessageText(`❌ Failed at stage "${result.stage}": ${result.reason}`);
+      }
+    } catch (e) {
+      await ctx.editMessageText(`❌ Error: ${e.message}`);
+    }
     return;
   }
 
