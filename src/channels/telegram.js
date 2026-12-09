@@ -12,19 +12,18 @@ let bot = null; const pendingCancellations = new Map(); let pendingBroadcast = n
 export async function initTelegram() {
   bot = new Bot(config.telegram.botToken);
   bot.use(session({ initial: () => ({}) }));
-  bot.use(conversations()); 
+  bot.use(conversations());
   bot.use(createConversation(onboarding, 'onboard'));
-  
-  bot.command('start', handleStart); 
+
+  bot.command('start', handleStart);
   bot.command('whoami', ctx => ctx.reply(`Your chat_id: \`${ctx.chat.id}\``, { parse_mode: 'Markdown' }));
-  bot.command('cancel', handleCancelRequest); 
-  bot.command('confirm', handleCancelConfirm); 
-  bot.command('linkwhatsapp', handleLinkWhatsAppCommand); 
-  bot.command('vendors', handleAdminVendors); 
-  bot.command('broadcast', handleAdminBroadcast); 
+  bot.command('cancel', handleCancelRequest);
+  bot.command('confirm', handleCancelConfirm);
+  bot.command('linkwhatsapp', handleLinkWhatsAppCommand);
+  bot.command('vendors', handleAdminVendors);
+  bot.command('broadcast', handleAdminBroadcast);
   bot.command('broadcast_confirm', handleAdminBroadcastConfirm);
-  
-  // Add Debug Command for raw JSON
+
   bot.command('debug', async (ctx) => {
     if (String(ctx.chat.id) !== String(config.admin.telegramChatId)) return;
     const orderId = ctx.match?.trim();
@@ -34,25 +33,21 @@ export async function initTelegram() {
     try {
       await ctx.reply('Fetching items...');
       const items = await getOrderItems(vendor.id, orderId);
-      
       let msg = `Items JSON:\n\`\`\`json\n${JSON.stringify(items, null, 2).slice(0, 2000)}\n\`\`\`\n\n`;
-      
-      if (items.length > 0 && items[0].order_item_id) {
-         const itemId = items[0].order_item_id;
-         msg += `Trying to fetch providers for Item: ${itemId}...\n`;
-         const providers = await getShipmentProviders(vendor.id, itemId, orderId);
-         msg += `Providers JSON:\n\`\`\`json\n${JSON.stringify(providers, null, 2).slice(0, 2000)}\n\`\`\``;
+      if (items.length > 0 && (items[0].order_item_id || items[0].id)) {
+        const itemId = items[0].order_item_id || items[0].id;
+        msg += `Trying to fetch providers for Item: ${itemId}...\n`;
+        const providers = await getShipmentProviders(vendor.id, [itemId]);
+        msg += `Providers JSON:\n\`\`\`json\n${JSON.stringify(providers, null, 2).slice(0, 2000)}\n\`\`\``;
       } else {
-         msg += '❌ Could not find order_item_id in items.';
+        msg += '❌ Could not find an order item ID in the response.';
       }
-      
       await ctx.reply(msg);
     } catch(e) {
       await ctx.reply(`Debug Error: ${e.message}`);
     }
   });
-  
-  
+
   bot.command('debug_hubs', async (ctx) => {
     if (String(ctx.chat.id) !== String(config.admin.telegramChatId)) return;
     const orderId = ctx.match?.trim();
@@ -61,40 +56,43 @@ export async function initTelegram() {
     if (!vendor) return ctx.reply('No vendors found in DB.');
     try {
       const items = await getOrderItems(vendor.id, orderId);
-      const orderItemIds = items.filter(i => i.status === 'PENDING').map(i => i.id);
+      const orderItemIds = items.filter(i => (i.status || '').toUpperCase() === 'PENDING').map(i => i.id).filter(Boolean);
       if (!orderItemIds.length) return ctx.reply('No PENDING items found.');
-      
       const params = new URLSearchParams();
       orderItemIds.forEach(id => params.append('orderItemId', id));
       const raw = await jumiaFetch(vendor.id, `/orders/shipment-providers?${params.toString()}`, { method: 'GET' });
-      
       await ctx.reply(`Raw Providers JSON:\n\`\`\`json\n${JSON.stringify(raw, null, 2).slice(0, 4000)}\n\`\`\``);
     } catch(e) {
       await ctx.reply(`Debug Error: ${e.message}`);
     }
   });
 
-  bot.on('callback_query:data', handleCallbackQuery); 
+  bot.on('callback_query:data', handleCallbackQuery);
   bot.on('message:text', handleTextMessage);
-  
   bot.catch(err => console.error('[telegram]', err.message));
   bot.start({ onStart: () => console.log('[telegram] Bot started') });
 }
 
 async function onboarding(conversation, ctx) {
-  await ctx.reply('Welcome to Jumia Alerts!\n\nWhat is your business name?'); const nameCtx = await conversation.waitFor('message:text');
-  await ctx.reply('Email address?'); const emailCtx = await conversation.waitFor('message:text');
-  await ctx.reply('Country? Reply with: ng, ke, eg, ma, gh, or ci'); const countryCtx = await conversation.waitFor('message:text');
-  const country = countryCtx.message.text.toLowerCase(); if (!config.jumia.countryBases[country]) return ctx.reply('Invalid country. Send /start to retry.');
-  await ctx.reply('Jumia Client ID?'); const clientIdCtx = await conversation.waitFor('message:text');
-  await ctx.reply('Jumia Refresh Token?\n\n⚠️ I will delete your message right after reading it.'); const tokenCtx = await conversation.waitFor('message:text');
+  await ctx.reply('Welcome to Jumia Alerts!\n\nWhat is your business name?');
+  const nameCtx = await conversation.waitFor('message:text');
+  await ctx.reply('Email address?');
+  const emailCtx = await conversation.waitFor('message:text');
+  await ctx.reply('Country? Reply with: ng, ke, eg, ma, gh, or ci');
+  const countryCtx = await conversation.waitFor('message:text');
+  const country = countryCtx.message.text.toLowerCase().trim();
+  if (!config.jumia.countryBases[country]) return ctx.reply('Invalid country. Send /start to retry.');
+  await ctx.reply('Jumia Client ID?');
+  const clientIdCtx = await conversation.waitFor('message:text');
+  await ctx.reply('Jumia Refresh Token?\n\n⚠️ I will delete your message right after reading it.');
+  const tokenCtx = await conversation.waitFor('message:text');
   try { await ctx.api.deleteMessage(ctx.chat.id, tokenCtx.message_id); } catch {}
   await ctx.reply('Validating…');
   try {
-    const validated = await validateCredentials({ clientId: clientIdCtx.message.text, refreshToken: tokenCtx.message.text, country });
+    const validated = await validateCredentials({ clientId: clientIdCtx.message.text.trim(), refreshToken: tokenCtx.message.text.trim(), country });
     const vendorId = crypto.randomUUID();
-    db.prepare(`INSERT INTO vendors (id, business_name, email, telegram_chat_id, jumia_country, created_at) VALUES (?, ?, ?, ?, ?, ?)`).run(vendorId, nameCtx.message.text, emailCtx.message.text, String(ctx.chat.id), country, new Date().toISOString());
-    storeVendorCredentials(vendorId, { clientId: clientIdCtx.message.text, refreshToken: validated.refreshToken });
+    db.prepare(`INSERT INTO vendors (id, business_name, email, telegram_chat_id, jumia_country, created_at) VALUES (?, ?, ?, ?, ?, ?)`).run(vendorId, nameCtx.message.text.trim(), emailCtx.message.text.trim(), String(ctx.chat.id), country, new Date().toISOString());
+    storeVendorCredentials(vendorId, { clientId: clientIdCtx.message.text.trim(), refreshToken: validated.refreshToken });
     await ctx.reply(`✅ Connected: ${nameCtx.message.text}\n\nAuto-fulfill: ON\nHub: will be set when your first order arrives.`);
   } catch (err) { await ctx.reply(`❌ Validation failed: ${err.message}\n\nSend /start to try again.`); }
 }
@@ -102,94 +100,70 @@ async function onboarding(conversation, ctx) {
 async function handleStart(ctx) {
   if (String(ctx.chat.id) === String(config.admin.telegramChatId)) return ctx.reply('👋 Admin mode active. Commands: /vendors, /broadcast, /debug');
   const vendor = db.prepare('SELECT * FROM vendors WHERE telegram_chat_id = ?').get(String(ctx.chat.id));
-  if (vendor) return showDashboard(ctx, vendor); 
+  if (vendor) return showDashboard(ctx, vendor);
   await ctx.conversation.enter('onboard');
 }
 
 async function showDashboard(ctx, vendor) {
   const text = `🏪 **Seller Dashboard**\n${vendor.business_name}\nHub: ${vendor.preferred_hub_id || 'Pending setup'}\nWhatsApp: ${vendor.whatsapp_status === 'confirmed' ? '✅ Linked' : '❌ Not linked'}\nAuto-Fulfill: ${vendor.auto_fulfill ? 'ON' : 'OFF'}\n\nWhat would you like to do?`;
-  const keyboard = new InlineKeyboard()
-    .text('⏳ Pending', 'orders_pending_1').text('🚚 Ready to ship', 'orders_ready_1').row()
-    .text('📦 All Orders', 'orders_all_1').text('⚙️ Settings', 'settings').row()
-    .text('🔄 Refresh', 'dashboard_refresh').row();
-  if (ctx.callbackQuery) { await ctx.editMessageText(text, { parse_mode: 'Markdown', reply_markup: keyboard }); } else { await ctx.reply(text, { parse_mode: 'Markdown', reply_markup: keyboard }); }
+  const keyboard = new InlineKeyboard().text('⏳ Pending', 'orders_pending_1').text('🚚 Ready to ship', 'orders_ready_1').row().text('📦 All Orders', 'orders_all_1').text('⚙️ Settings', 'settings').row().text('🔄 Refresh', 'dashboard_refresh').row();
+  if (ctx.callbackQuery) await ctx.editMessageText(text, { parse_mode: 'Markdown', reply_markup: keyboard });
+  else await ctx.reply(text, { parse_mode: 'Markdown', reply_markup: keyboard });
 }
 
 async function showSettings(ctx, vendor) {
   const text = `⚙️ **Settings**\n\nBusiness: ${vendor.business_name}\nHub ID: ${vendor.preferred_hub_id || 'Not set'}\nAuto-Fulfill: ${vendor.auto_fulfill ? 'ON 🟢' : 'OFF 🔴'}\nWhatsApp: ${vendor.whatsapp_status === 'confirmed' ? '✅ Linked' : '❌ Not linked'}\n\nTap a button below to change your settings.`;
-  const keyboard = new InlineKeyboard()
-    .text(`Auto-Fulfill: ${vendor.auto_fulfill ? 'ON 🟢' : 'OFF 🔴'}`, 'toggle_autofill').row()
-    .text('🔄 Change Default Hub', 'change_hub').row()
-    .text('📱 Link / Update WhatsApp', 'link_whatsapp_settings').row()
-    .text('⬅️ Back to Dashboard', 'dashboard_refresh');
+  const keyboard = new InlineKeyboard().text(`Auto-Fulfill: ${vendor.auto_fulfill ? 'ON 🟢' : 'OFF 🔴'}`, 'toggle_autofill').row().text('🔄 Change Default Hub', 'change_hub').row().text('📱 Link / Update WhatsApp', 'link_whatsapp_settings').row().text('⬅️ Back to Dashboard', 'dashboard_refresh');
   await ctx.editMessageText(text, { parse_mode: 'Markdown', reply_markup: keyboard });
 }
 
 async function handleCallbackQuery(ctx) {
-  await ctx.answerCallbackQuery(); 
-  
-  const data = ctx.callbackQuery.data; const vendor = db.prepare('SELECT * FROM vendors WHERE telegram_chat_id = ?').get(String(ctx.chat.id));
+  await ctx.answerCallbackQuery();
+  const data = ctx.callbackQuery.data;
+  const vendor = db.prepare('SELECT * FROM vendors WHERE telegram_chat_id = ?').get(String(ctx.chat.id));
   if (!vendor) return ctx.reply('Please /start to onboard.');
-  
   if (data === 'dashboard_refresh') return showDashboard(ctx, vendor);
   if (data === 'settings') return showSettings(ctx, vendor);
-  
   if (data === 'toggle_autofill') {
     const newValue = vendor.auto_fulfill ? 0 : 1;
     db.prepare('UPDATE vendors SET auto_fulfill = ? WHERE id = ?').run(newValue, vendor.id);
     vendor.auto_fulfill = newValue;
     return showSettings(ctx, vendor);
   }
-  
   if (data === 'link_whatsapp_settings') {
-    const code = Math.floor(100000 + Math.random() * 900000).toString();
+    const code = crypto.randomInt(100000, 1000000).toString();
     db.prepare('UPDATE vendors SET whatsapp_link_code = ?, whatsapp_link_exp = ? WHERE id = ?').run(code, Date.now() + 600000, vendor.id);
-    const waNumber = config.whatsappPhone;
-    const waLink = `https://wa.me/${waNumber}?text=LINK%20${code}`;
+    const waLink = `https://wa.me/${config.whatsappPhone || ''}?text=LINK%20${code}`;
     const text = `📱 **Link WhatsApp**\n\nTap the button below to open WhatsApp.\nIt will automatically pre-fill the message: \`LINK ${code}\`\n\nJust hit Send!\n\n*(Expires in 10 mins)*`;
-    const kb = new InlineKeyboard().url('🟢 Open WhatsApp & Link', waLink).row().text('⬅️ Back to Settings', 'settings');
-    return ctx.editMessageText(text, { parse_mode: 'Markdown', reply_markup: kb });
+    return ctx.editMessageText(text, { parse_mode: 'Markdown', reply_markup: new InlineKeyboard().url('🟢 Open WhatsApp & Link', waLink).row().text('⬅️ Back to Settings', 'settings') });
   }
-
   if (data === 'change_hub') {
     await ctx.editMessageText('Looking for your most recent PENDING order to fetch hubs...');
     try {
       const pendingOrders = await fetchOrdersByStatus(vendor.id, 'pending');
-      if (!pendingOrders || !pendingOrders.length) {
-        return ctx.editMessageText('❌ No pending orders found. Jumia only provides hubs for active orders. Please wait for a new order to arrive to change your hub.', { reply_markup: new InlineKeyboard().text('⬅️ Back to Settings', 'settings') });
-      }
+      if (!pendingOrders?.length) return ctx.editMessageText('❌ No pending orders found. Jumia only provides hubs for active orders. Please wait for a new order to arrive to change your hub.', { reply_markup: new InlineKeyboard().text('⬅️ Back to Settings', 'settings') });
       const targetOrder = pendingOrders[0];
-      
       await ctx.editMessageText(`Fetching hubs for Order #${targetOrder.number}...`);
-      const options = await fetchEligibleHubs(vendor.id, targetOrder.id);
-      
-      if (!options || !options.length) return ctx.editMessageText('No hubs eligible for this order.', { reply_markup: new InlineKeyboard().text('⬅️ Back to Settings', 'settings') });
-      
+      const hubResult = await fetchEligibleHubs(vendor.id, targetOrder.id);
+      const options = hubResult?.options || [];
+      if (!options.length) return ctx.editMessageText(hubResult?.error || 'No hubs eligible for this order.', { reply_markup: new InlineKeyboard().text('⬅️ Back to Settings', 'settings') });
       const list = options.map((p, i) => `${i + 1}. ${p.name}`).join('\n');
       await ctx.editMessageText(`📦 Choose your new default hub (based on Order #${targetOrder.number}):\n\n${list}\n\nReply with a number.`, { reply_markup: new InlineKeyboard().text('⬅️ Cancel', 'settings') });
       db.prepare('UPDATE vendors SET pending_hub_options = ?, pending_hub_order_ids = ? WHERE id = ?').run(JSON.stringify(options), JSON.stringify([]), vendor.id);
-    } catch (e) { 
-      await ctx.editMessageText(`❌ Failed to fetch hubs: ${e.message}`, { reply_markup: new InlineKeyboard().text('⬅️ Back to Settings', 'settings') }); 
+    } catch (e) {
+      await ctx.editMessageText(`❌ Failed to fetch hubs: ${e.message}`, { reply_markup: new InlineKeyboard().text('⬅️ Back to Settings', 'settings') });
     }
     return;
   }
-
   if (data.startsWith('orders_')) {
-    const parts = data.split('_');
-    const status = parts[1];
-    const page = parseInt(parts[2] || '1', 10);
+    const parts = data.split('_'); const status = parts[1]; const page = Math.max(1, parseInt(parts[2] || '1', 10) || 1);
     await ctx.editMessageText(`Fetching ${status} orders (Page ${page})…`);
     try {
       const orders = await fetchOrdersByStatus(vendor.id, status);
-      if (!orders.length) { const backKb = new InlineKeyboard().text('⬅️ Back', 'dashboard_refresh'); return ctx.editMessageText(`No ${status} orders found.`, { reply_markup: backKb }); }
-      const limit = 5;
-      const totalPages = Math.ceil(orders.length / limit);
-      const startIndex = (page - 1) * limit;
-      const currentOrders = orders.slice(startIndex, startIndex + limit);
+      if (!orders.length) return ctx.editMessageText(`No ${status} orders found.`, { reply_markup: new InlineKeyboard().text('⬅️ Back', 'dashboard_refresh') });
+      const limit = 5; const totalPages = Math.ceil(orders.length / limit); const currentOrders = orders.slice((page - 1) * limit, page * limit);
       const keyboard = new InlineKeyboard();
-      currentOrders.forEach(o => { 
-        keyboard.text(`Order ${o.number} · ${o.status}`, `view_order_${o.id}`).row(); 
-      });
+      currentOrders.forEach(o => keyboard.text(`Order ${o.number} · ${o.status}`, `view_order_${o.id}`).row());
       if (page > 1) keyboard.text('⬅️ Prev', `orders_${status}_${page - 1}`);
       if (page < totalPages) keyboard.text('Next ➡️', `orders_${status}_${page + 1}`);
       if (page > 1 || page < totalPages) keyboard.row();
@@ -198,63 +172,40 @@ async function handleCallbackQuery(ctx) {
     } catch (e) { await ctx.editMessageText(`Failed to fetch orders: ${e.message}`); }
     return;
   }
-
   if (data.startsWith('view_order_')) {
-    const orderId = data.split('_')[2]; 
+    const orderId = data.slice('view_order_'.length);
     await ctx.editMessageText(`Fetching details for #${orderId}…`);
     try {
-      const items = await getOrderItems(vendor.id, orderId); 
+      const items = await getOrderItems(vendor.id, orderId);
       let text = `Order #${orderId}\n\n`;
-      
-      items.forEach(i => {
-        const name = i.productName || i.name || i.product?.name || 'Item';
-        const qty = i.quantity || 1;
-        const price = i.price || i.unitPrice || '0';
-        const status = i.status || 'PENDING';
-        text += `• ${name} × ${qty} · ${price} · ${status}\n`;
-      });
-      
-      // 🚚 THE "MARK AS READY TO SHIP" BUTTON
-      const keyboard = new InlineKeyboard()
-        .text('🚚 Mark as Ready to Ship', `fulfill_order_${orderId}`).row()
-        .text('🗑️ Cancel Order', `request_cancel_${orderId}`).row()
-        .text('⬅️ Back', 'orders_all_1').text('🏠 Dashboard', 'dashboard_refresh');
-      
+      items.forEach(i => { text += `• ${i.productName || i.name || i.product?.name || 'Item'} × ${i.quantity || 1} · ${i.price || i.unitPrice || '0'} · ${i.status || 'PENDING'}\n`; });
+      const keyboard = new InlineKeyboard().text('🚚 Mark as Ready to Ship', `fulfill_order_${orderId}`).row().text('🗑️ Cancel Order', `request_cancel_${orderId}`).row().text('⬅️ Back', 'orders_all_1').text('🏠 Dashboard', 'dashboard_refresh');
       await ctx.editMessageText(text, { reply_markup: keyboard });
     } catch (e) { await ctx.editMessageText(`Failed to load: ${e.message}`); }
     return;
   }
-
   if (data.startsWith('fulfill_order_')) {
-    const orderId = data.split('_')[2];
-    
-    if (!vendor.preferred_hub_id) {
-      return ctx.reply('⚠️ You need to set a default hub first. Go to Settings -> Change Default Hub.');
-    }
-
+    const orderId = data.slice('fulfill_order_'.length);
+    if (!vendor.preferred_hub_id) return ctx.reply('⚠️ You need to set a default hub first. Go to Settings -> Change Default Hub.');
     await ctx.editMessageText(`⏳ Processing Order #${orderId}... (Packing & Generating Label)`);
     try {
       const result = await fulfillOrder(vendor.id, orderId, null);
       if (result.ok) {
-        const buffer = Buffer.from(result.label.base64, 'base64');
-        await ctx.replyWithDocument(new InputFile(buffer, `label-${orderId}.pdf`), { 
-          caption: `✅ Order #${orderId} is Ready to Ship!\n${result.label.trackingNo ? `Tracking: ${result.label.trackingNo}` : ''}` 
-        });
-        await ctx.editMessageText(`✅ Order #${orderId} successfully marked as Ready to Ship.`);
+        if (result.label?.base64) {
+          const buffer = Buffer.from(result.label.base64, 'base64');
+          await ctx.replyWithDocument(new InputFile(buffer, `label-${orderId}.pdf`), { caption: `✅ Order #${orderId} is Ready to Ship!\n${result.label.trackingNo ? `Tracking: ${result.label.trackingNo}` : ''}` });
+        }
+        await ctx.editMessageText(result.label?.base64 ? `✅ Order #${orderId} successfully marked as Ready to Ship.` : `✅ Order #${orderId} marked Ready to Ship. Jumia did not return a printable label.`);
       } else {
         await ctx.editMessageText(`❌ Failed at stage "${result.stage}": ${result.reason}`);
       }
-    } catch (e) {
-      await ctx.editMessageText(`❌ Error: ${e.message}`);
-    }
+    } catch (e) { await ctx.editMessageText(`❌ Error: ${e.message}`); }
     return;
   }
-
   if (data.startsWith('request_cancel_')) {
-    const orderId = data.split('_')[2]; const code = Math.floor(100000 + Math.random() * 900000).toString();
+    const orderId = data.slice('request_cancel_'.length); const code = crypto.randomInt(100000, 1000000).toString();
     pendingCancellations.set(String(ctx.chat.id), { code, orderId, expiresAt: Date.now() + 120000 });
     await ctx.editMessageText(`⚠️ **Confirmation Required**\n\nCancel Order #${orderId}?\nReply: \`/confirm ${code}\`\n*(Expires in 2 mins)*`, { parse_mode: 'Markdown' });
-    return;
   }
 }
 
@@ -267,7 +218,7 @@ async function handleTextMessage(ctx) {
       const chosen = options[index];
       db.prepare('UPDATE vendors SET preferred_hub_id = ?, pending_hub_options = NULL, pending_hub_order_ids = NULL WHERE id = ?').run(chosen.id, vendor.id);
       await ctx.reply(`✅ Hub saved: ${chosen.name}`);
-    } else { await ctx.reply(`Invalid choice. Reply with 1-${options.length}.`); }
+    } else await ctx.reply(`Invalid choice. Reply with 1-${options.length}.`);
     return;
   }
   await ctx.reply('Send /start or /help for commands.');
@@ -275,7 +226,7 @@ async function handleTextMessage(ctx) {
 
 async function handleCancelRequest(ctx) {
   const orderId = ctx.match?.trim(); if (!orderId) return ctx.reply('Usage: /cancel <orderId>');
-  const code = Math.floor(100000 + Math.random() * 900000).toString();
+  const code = crypto.randomInt(100000, 1000000).toString();
   pendingCancellations.set(String(ctx.chat.id), { code, orderId, expiresAt: Date.now() + 120000 });
   await ctx.reply(`⚠️ **Confirmation Required**\n\nCancel Order #${orderId}?\nReply: \`/confirm ${code}\`\n*(Expires in 2 mins)*`, { parse_mode: 'Markdown' });
 }
@@ -288,6 +239,7 @@ async function handleCancelConfirm(ctx) {
   pendingCancellations.delete(String(ctx.chat.id)); await ctx.reply('✅ Verified. Cancelling...');
   try {
     const vendor = db.prepare('SELECT id FROM vendors WHERE telegram_chat_id = ?').get(String(ctx.chat.id));
+    if (!vendor) throw new Error('Vendor account not found.');
     await cancelOrder(vendor.id, pending.orderId); await ctx.reply(`🗑️ Order #${pending.orderId} cancelled.`);
   } catch (e) { await ctx.reply(`❌ Failed: ${e.message}`); }
 }
@@ -295,14 +247,10 @@ async function handleCancelConfirm(ctx) {
 async function handleLinkWhatsAppCommand(ctx) {
   const vendor = db.prepare('SELECT * FROM vendors WHERE telegram_chat_id = ?').get(String(ctx.chat.id));
   if (!vendor) return ctx.reply('Onboard first.');
-  const code = Math.floor(100000 + Math.random() * 900000).toString();
+  const code = crypto.randomInt(100000, 1000000).toString();
   db.prepare('UPDATE vendors SET whatsapp_link_code = ?, whatsapp_link_exp = ? WHERE id = ?').run(code, Date.now() + 600000, vendor.id);
-  const waNumber = config.whatsappPhone;
-  const waLink = `https://wa.me/${waNumber}?text=LINK%20${code}`;
-  await ctx.reply(`📱 **Link WhatsApp**\n\nTap the button below to open WhatsApp.\nIt will automatically pre-fill the message: \`LINK ${code}\`\n\nJust hit Send!\n\n*(Expires in 10 mins)*`, { 
-    parse_mode: 'Markdown',
-    reply_markup: new InlineKeyboard().url('🟢 Open WhatsApp & Link', waLink)
-  });
+  const waLink = `https://wa.me/${config.whatsappPhone || ''}?text=LINK%20${code}`;
+  await ctx.reply(`📱 **Link WhatsApp**\n\nTap the button below to open WhatsApp.\nIt will automatically pre-fill the message: \`LINK ${code}\`\n\nJust hit Send!\n\n*(Expires in 10 mins)*`, { parse_mode: 'Markdown', reply_markup: new InlineKeyboard().url('🟢 Open WhatsApp & Link', waLink) });
 }
 
 async function handleAdminVendors(ctx) {
