@@ -1,5 +1,5 @@
 import db from '../db.js';
-import { getOrderItems, getShipmentProviders, packOrders, markReadyToShip, printLabels, jumiaFetch } from './orders.js';
+import { getOrderItems, getShipmentProviders, packOrders, markReadyToShip, printLabels } from './orders.js';
 
 export async function fetchEligibleHubs(vendorId, orderId) {
   const items = await getOrderItems(vendorId, orderId);
@@ -8,7 +8,7 @@ export async function fetchEligibleHubs(vendorId, orderId) {
   const orderItemIds = items.map(i => i.order_item_id).filter(Boolean);
   if (!orderItemIds.length) throw new Error('Order items are missing IDs.');
 
-  const providerSets = await Promise.all(orderItemIds.map(id => getShipmentProviders(vendorId, id, orderId)));
+  const providerSets = await Promise.all(orderItemIds.map(id => getShipmentProviders(vendorId, id)));
   const first = providerSets[0] || [];
   
   if (first.length === 0) {
@@ -36,16 +36,23 @@ export async function fulfillOrder(vendorId, orderId) {
     const items = await getOrderItems(vendorId, orderId);
     const orderItemIds = items.map(i => i.order_item_id).filter(Boolean);
     
+    // 1. PACK
     await packOrders(vendorId, orderItemIds, vendor.preferred_hub_id);
+    
+    // 2. WAIT for Jumia to process
     await new Promise(r => setTimeout(r, 3000)); 
+    
+    // 3. MARK READY TO SHIP
     await markReadyToShip(vendorId, orderItemIds);
     
+    // 4. VERIFY
     await new Promise(r => setTimeout(r, 1500));
     const verifyItems = await getOrderItems(vendorId, orderId);
     if (!verifyItems.every(i => ['ready_to_ship', 'READY_TO_SHIP', 'packed'].includes(String(i.status).toLowerCase()))) {
       return { ok: false, stage: 'verify', reason: 'Jumia did not update status to ready-to-ship.' };
     }
     
+    // 5. PRINT LABEL
     const labelRes = await printLabels(vendorId, orderItemIds);
     const labels = labelRes?.labels || labelRes?.data || [];
     if (!labels.length) return { ok: false, stage: 'label', reason: 'Empty label response' };

@@ -66,38 +66,22 @@ export async function getOrderItems(vendorId, orderId) {
   if (Array.isArray(data) && data.length > 0 && data[0].items) {
     return data.flatMap(group => (group.items || []).map(item => ({
       ...item,
+      // Extract the exact order_item_id as per docs
       order_item_id: item.order_item_id || item.orderItemId || item.id
     })));
   }
   return [];
 }
 
-export async function getShipmentProviders(vendorId, orderItemId, orderId) {
-  if (!orderItemId) throw new Error('Missing orderItemId');
-  
-  // Try 1: orderItemId (camelCase)
-  let data = await jumiaFetch(vendorId, `/orders/shipment-providers?orderItemId=${encodeURIComponent(orderItemId)}`);
-  let providers = Array.isArray(data) ? data : data?.shipment_providers || data?.shipmentProviders || [];
-  if (providers.length > 0) return providers;
-
-  // Try 2: order_item_id (snake_case) - sometimes required for Pickup Stations
-  data = await jumiaFetch(vendorId, `/orders/shipment-providers?order_item_id=${encodeURIComponent(orderItemId)}`);
-  providers = Array.isArray(data) ? data : data?.shipment_providers || data?.shipmentProviders || [];
-  if (providers.length > 0) return providers;
-
-  // Try 3: orderId (sometimes required for Dropshipping/Pickup)
-  if (orderId) {
-    data = await jumiaFetch(vendorId, `/orders/shipment-providers?orderId=${encodeURIComponent(orderId)}`);
-    providers = Array.isArray(data) ? data : data?.shipment_providers || data?.shipmentProviders || [];
-    if (providers.length > 0) return providers;
-  }
-
-  // If all fail, log the last response so we can see it
-  console.log(`[Jumia API] No providers found for item ${orderItemId} / order ${orderId}. Last response:`, data);
-  return [];
+export async function getShipmentProviders(vendorId, orderItemId) {
+  if (!orderItemId) throw new Error('Missing order_item_id');
+  // DOCS: Use order_item_id (snake_case) exactly as specified in the OpenAPI schema
+  const data = await jumiaFetch(vendorId, `/orders/shipment-providers?order_item_id=${encodeURIComponent(orderItemId)}`);
+  return Array.isArray(data) ? data : data?.shipment_providers || data?.shipmentProviders || [];
 }
 
 export async function packOrders(vendorId, orderItemIds, providerId) {
+  // DOCS: order_items: [{"id": "", "shipmentProviderId": "..."}]
   const orderItems = orderItemIds.map(id => ({ id, shipmentProviderId: providerId }));
   return jumiaFetch(vendorId, '/orders/pack', { 
     method: 'POST', 
@@ -106,6 +90,7 @@ export async function packOrders(vendorId, orderItemIds, providerId) {
 }
 
 export async function markReadyToShip(vendorId, orderItemIds) {
+  // DOCS: order_item_ids (snake_case)
   return jumiaFetch(vendorId, '/orders/ready-to-ship', { 
     method: 'POST', 
     body: JSON.stringify({ order_item_ids: orderItemIds }) 
@@ -113,6 +98,7 @@ export async function markReadyToShip(vendorId, orderItemIds) {
 }
 
 export async function printLabels(vendorId, orderItemIds) {
+  // DOCS: order_item_ids (snake_case)
   return jumiaFetch(vendorId, '/orders/print-labels', { 
     method: 'POST', 
     body: JSON.stringify({ order_item_ids: orderItemIds }) 
