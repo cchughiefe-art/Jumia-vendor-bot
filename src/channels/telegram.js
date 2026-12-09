@@ -29,13 +29,24 @@ export async function initTelegram() {
     if (String(ctx.chat.id) !== String(config.admin.telegramChatId)) return;
     const orderId = ctx.match?.trim();
     if (!orderId) return ctx.reply('Usage: /debug <orderId>');
-    // Fallback: Use the first available vendor for debugging
     const vendor = db.prepare('SELECT * FROM vendors LIMIT 1').get();
-    if (!vendor) return ctx.reply('No vendors found in DB to use for debug.');
+    if (!vendor) return ctx.reply('No vendors found in DB.');
     try {
-      const data = await jumiaFetch(vendor.id, `/orders/items?orderId=${orderId}`);
-      const pretty = JSON.stringify(data, null, 2);
-      await ctx.reply(`Raw API Response:\n\`\`\`json\n${pretty.slice(0, 4000)}\n\`\`\``, { parse_mode: 'MarkdownV2' });
+      await ctx.reply('Fetching items...');
+      const items = await getOrderItems(vendor.id, orderId);
+      
+      let msg = `Items JSON:\n\`\`\`json\n${JSON.stringify(items, null, 2).slice(0, 2000)}\n\`\`\`\n\n`;
+      
+      if (items.length > 0 && items[0].order_item_id) {
+         const itemId = items[0].order_item_id;
+         msg += `Trying to fetch providers for Item: ${itemId}...\n`;
+         const providers = await getShipmentProviders(vendor.id, itemId);
+         msg += `Providers JSON:\n\`\`\`json\n${JSON.stringify(providers, null, 2).slice(0, 2000)}\n\`\`\``;
+      } else {
+         msg += '❌ Could not find order_item_id in items.';
+      }
+      
+      await ctx.reply(msg);
     } catch(e) {
       await ctx.reply(`Debug Error: ${e.message}`);
     }
