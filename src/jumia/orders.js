@@ -42,7 +42,6 @@ export async function fetchRecentOrders(vendorId, createdAfter) {
   const orders = data?.orders || data || [];
 
   return orders.map(order => {
-    // FIX: Extract amount correctly
     let amountStr = 'N/A';
     const totalObj = order.totalAmountLocal || order.totalAmount;
     if (totalObj && typeof totalObj === 'object') {
@@ -53,7 +52,10 @@ export async function fetchRecentOrders(vendorId, createdAfter) {
 
     return {
       ...order,
-      id: String(order.number || order.orderNumber || order.id), 
+      // Keep the real internal ID for API calls
+      id: String(order.id), 
+      // Keep the readable number for display
+      number: String(order.number || order.orderNumber || order.id),
       total: amountStr
     };
   });
@@ -66,10 +68,13 @@ export async function fetchOrdersByStatus(vendorId, status) {
 }
 
 export async function getOrderItems(vendorId, orderId) {
-  // FIX: Use 'orderId' (camelCase) as required by Jumia
+  // orderId here is the internal ID from the order object
   const data = await jumiaFetch(vendorId, `/orders/items?orderId=${orderId}`);
   
-  if (Array.isArray(data) && data.length > 0 && data[0].items) return data.flatMap(group => group.items || []);
+  // Jumia returns an array of { orderId, orderNumber, items }
+  if (Array.isArray(data) && data.length > 0 && data[0].items) {
+    return data.flatMap(group => group.items || []);
+  }
   if (Array.isArray(data) && data.length > 0) return data;
   if (data?.items && Array.isArray(data.items)) return data.items;
   
@@ -77,8 +82,7 @@ export async function getOrderItems(vendorId, orderId) {
 }
 
 export async function getShipmentProviders(vendorId, orderItemId) {
-  // FIX: Use 'orderItemId' (camelCase) as required by Jumia
-  const data = await jumiaFetch(vendorId, `/orders/shipment-providers?orderItemId=${orderItemId}`);
+  const data = await jumiaFetch(vendorId, `/orders/shipment-providers?order_item_id=${orderItemId}`);
   return Array.isArray(data) ? data : data?.shipment_providers || [];
 }
 

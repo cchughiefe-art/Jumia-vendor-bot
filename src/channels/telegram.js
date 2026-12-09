@@ -94,12 +94,9 @@ async function handleCallbackQuery(ctx) {
   if (data === 'link_whatsapp_settings') {
     const code = Math.floor(100000 + Math.random() * 900000).toString();
     db.prepare('UPDATE vendors SET whatsapp_link_code = ?, whatsapp_link_exp = ? WHERE id = ?').run(code, Date.now() + 600000, vendor.id);
-    
     const waNumber = config.whatsappPhone;
     const waLink = `https://wa.me/${waNumber}?text=LINK%20${code}`;
-    
     const text = `📱 **Link WhatsApp**\n\nTap the button below to open WhatsApp.\nIt will automatically pre-fill the message: \`LINK ${code}\`\n\nJust hit Send!\n\n*(Expires in 10 mins)*`;
-    
     const kb = new InlineKeyboard().url('🟢 Open WhatsApp & Link', waLink).row().text('⬅️ Back to Settings', 'settings');
     return ctx.editMessageText(text, { parse_mode: 'Markdown', reply_markup: kb });
   }
@@ -113,14 +110,13 @@ async function handleCallbackQuery(ctx) {
       }
       
       const targetOrder = pendingOrders[0];
-      await ctx.editMessageText(`Fetching hubs for Order #${targetOrder.id}...`);
-      
+      // Use internal ID for fetching hubs, but display readable number
       const options = await fetchEligibleHubs(vendor.id, targetOrder.id);
-      if (!options || !options.length) return ctx.editMessageText('No hubs eligible for this order.', { reply_markup: new InlineKeyboard().text('⬅️ Back to Settings', 'settings') });
       
+      if (!options || !options.length) return ctx.editMessageText('No hubs eligible for this order.', { reply_markup: new InlineKeyboard().text('⬅️ Back to Settings', 'settings') });
       const list = options.map((p, i) => `${i + 1}. ${p.name}`).join('\n');
       
-      await ctx.editMessageText(`📦 Choose your new default hub (based on Order #${targetOrder.id}):\n\n${list}\n\nReply with a number.`, { reply_markup: new InlineKeyboard().text('⬅️ Cancel', 'settings') });
+      await ctx.editMessageText(`📦 Choose your new default hub (based on Order #${targetOrder.number}):\n\n${list}\n\nReply with a number.`, { reply_markup: new InlineKeyboard().text('⬅️ Cancel', 'settings') });
       db.prepare('UPDATE vendors SET pending_hub_options = ?, pending_hub_order_ids = ? WHERE id = ?').run(JSON.stringify(options), JSON.stringify([]), vendor.id);
     } catch (e) { 
       await ctx.editMessageText(`❌ Failed to fetch hubs: ${e.message}`, { reply_markup: new InlineKeyboard().text('⬅️ Back to Settings', 'settings') }); 
@@ -144,7 +140,10 @@ async function handleCallbackQuery(ctx) {
       const currentOrders = orders.slice(startIndex, startIndex + limit);
 
       const keyboard = new InlineKeyboard();
-      currentOrders.forEach(o => { keyboard.text(`Order ${o.id} · ${o.status}`, `view_order_${o.id}`).row(); });
+      currentOrders.forEach(o => { 
+        // Button text shows readable number, callback carries internal ID
+        keyboard.text(`Order ${o.number} · ${o.status}`, `view_order_${o.id}`).row(); 
+      });
       
       if (page > 1) keyboard.text('⬅️ Prev', `orders_${status}_${page - 1}`);
       if (page < totalPages) keyboard.text('Next ➡️', `orders_${status}_${page + 1}`);
@@ -158,7 +157,8 @@ async function handleCallbackQuery(ctx) {
   }
 
   if (data.startsWith('view_order_')) {
-    const orderId = data.split('_')[2]; await ctx.editMessageText(`Fetching details for #${orderId}…`);
+    const orderId = data.split('_')[2]; 
+    await ctx.editMessageText(`Fetching details for #${orderId}…`);
     try {
       const items = await getOrderItems(vendor.id, orderId); let text = `Order #${orderId}\n\n`;
       items.forEach(i => { text += `${i.name || 'Item'} · ${i.sku || ''} · ${i.price || '0'} · ${i.status}\n`; });
