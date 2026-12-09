@@ -1,8 +1,11 @@
 {
   "name": "jumia-vendor-bot",
-  "version": "5.0.0",
+  "version": "5.0.1",
   "type": "module",
   "main": "src/index.js",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "start": "node src/index.js"
   },
