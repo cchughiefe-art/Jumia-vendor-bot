@@ -34,8 +34,7 @@ export async function jumiaFetch(vendorId, path, options = {}) {
 }
 
 export async function fetchRecentOrders(vendorId) {
-  // FIX: Removed the createdAfter parameter to avoid 400 Invalid Date errors.
-  // We will rely on the local database (processed_orders) to filter duplicates.
+  // Removed createdAfter to avoid strict date parsing 400 errors
   const data = await jumiaFetch(vendorId, `/orders`);
   const orders = data?.orders || data || [];
 
@@ -67,11 +66,37 @@ export async function getOrderItems(vendorId, orderId) {
 }
 
 export async function getShipmentProviders(vendorId, orderItemIds) {
-  const data = await jumiaFetch(vendorId, '/orders/shipment-providers', {
-    method: 'POST',
-    body: JSON.stringify({ orderItemIds })
+  if (!orderItemIds || !orderItemIds.length) return [];
+
+  // FIX: Use GET with repeated orderItemId query parameters
+  const params = new URLSearchParams();
+  orderItemIds.forEach(id => params.append('orderItemId', id));
+
+  const data = await jumiaFetch(
+    vendorId,
+    `/orders/shipment-providers?${params.toString()}`,
+    { method: 'GET' }
+  );
+
+  // FIX: Flatten the nested response
+  const providers = [];
+  const seen = new Set();
+
+  (data?.orderItems || []).forEach(item => {
+    (item.shipmentProviders || []).forEach(p => {
+      const key = p.id || p.name;
+      if (key && !seen.has(key)) {
+        seen.add(key);
+        providers.push({
+          id: p.id,
+          name: p.name,
+          trackingCodeRequired: !!p.trackingCodeRequired
+        });
+      }
+    });
   });
-  return data;
+
+  return providers;
 }
 
 export async function packItems(vendorId, orderItemIds, shippingProvider = null, deliveryType = 'DROPOFF', trackingCode = null) {
