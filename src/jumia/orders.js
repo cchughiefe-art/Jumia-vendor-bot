@@ -35,7 +35,8 @@ export async function jumiaFetch(vendorId, path, options = {}) {
 
 export async function fetchRecentOrders(vendorId, createdAfter) {
   const params = new URLSearchParams();
-  if (createdAfter) params.set('createdAfter', createdAfter.toISOString()); // Note: camelCase createdAfter
+  // FIX: Use createdAfter (camelCase) as per the Python script
+  if (createdAfter) params.set('createdAfter', createdAfter.toISOString()); 
   const data = await jumiaFetch(vendorId, `/orders?${params}`);
   const orders = data?.orders || data || [];
 
@@ -62,22 +63,18 @@ export async function fetchOrdersByStatus(vendorId, status) {
 }
 
 export async function getOrderItems(vendorId, orderId) {
-  // Python: GET /orders/items?orderId=...
   const data = await jumiaFetch(vendorId, `/orders/items?orderId=${orderId}`);
-  
-  // Python expects data.items
-  if (data && data.items) return data.items;
-  if (Array.isArray(data) && data.length > 0 && data[0].items) return data.flatMap(g => g.items);
-  return Array.isArray(data) ? data : [];
+  // Python script: items_data.get("items", [])
+  return data.items || []; 
 }
 
 export async function getShipmentProviders(vendorId, orderItemIds) {
-  // Python: POST /orders/shipment-providers with { orderItemIds: [...] }
+  // Python script: POST with { orderItemIds }
   const data = await jumiaFetch(vendorId, '/orders/shipment-providers', {
     method: 'POST',
     body: JSON.stringify({ orderItemIds })
   });
-  return Array.isArray(data) ? data : data?.shipmentProviders || [];
+  return data;
 }
 
 export async function packItems(vendorId, orderItemIds, shippingProvider = null, deliveryType = 'DROPOFF', trackingCode = null) {

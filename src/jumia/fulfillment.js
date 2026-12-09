@@ -2,7 +2,6 @@ import db from '../db.js';
 import { getOrderItems, getShipmentProviders, packItems, printLabels, markReadyToShip } from './orders.js';
 
 export async function fetchEligibleHubs(vendorId, orderId) {
-  // Python: 1. Get items, filter PENDING
   const items = await getOrderItems(vendorId, orderId);
   const pendingItems = items.filter(i => i.status === 'PENDING');
   
@@ -10,14 +9,12 @@ export async function fetchEligibleHubs(vendorId, orderId) {
   
   const orderItemIds = pendingItems.map(i => i.id);
   
-  // Python: 2. Get shipment providers
   const providers = await getShipmentProviders(vendorId, orderItemIds);
   
   if (!providers || providers.length === 0) {
      return { dropshipping: true, options: [] };
   }
   
-  // Python: Take name or code
   const options = providers.map(p => ({ 
     id: p.name || p.code, 
     name: p.name || p.code 
@@ -36,7 +33,6 @@ export async function fulfillOrder(vendorId, orderId, trackingCode = null) {
 
     const orderItemIds = pendingItems.map(i => i.id);
 
-    // 1. Get Providers (if not already passed as preferred_hub_id)
     let shippingProvider = vendor.preferred_hub_id;
     if (!shippingProvider && !trackingCode) {
         const providers = await getShipmentProviders(vendorId, orderItemIds);
@@ -45,11 +41,8 @@ export async function fulfillOrder(vendorId, orderId, trackingCode = null) {
         }
     }
 
-    // 2. Pack (With trackingCode if dropshipping, or shippingProvider if Jumia Logistics)
-    const deliveryType = trackingCode ? 'DROPOFF' : 'DROPOFF'; // Defaulting to DROPOFF as per Python
-    await packItems(vendorId, orderItemIds, shippingProvider, deliveryType, trackingCode);
+    await packItems(vendorId, orderItemIds, shippingProvider, 'DROPOFF', trackingCode);
     
-    // 3. Print Labels
     let labelData = null;
     try {
         const labelRes = await printLabels(vendorId, orderItemIds);
@@ -64,7 +57,6 @@ export async function fulfillOrder(vendorId, orderId, trackingCode = null) {
         console.log("Label error:", e.message);
     }
 
-    // 4. Ready to Ship
     await markReadyToShip(vendorId, orderItemIds);
     
     return { ok: true, label: labelData };
