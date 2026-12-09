@@ -40,7 +40,7 @@ export async function initTelegram() {
       if (items.length > 0 && items[0].order_item_id) {
          const itemId = items[0].order_item_id;
          msg += `Trying to fetch providers for Item: ${itemId}...\n`;
-         const providers = await getShipmentProviders(vendor.id, itemId);
+         const providers = await getShipmentProviders(vendor.id, itemId, orderId);
          msg += `Providers JSON:\n\`\`\`json\n${JSON.stringify(providers, null, 2).slice(0, 2000)}\n\`\`\``;
       } else {
          msg += '❌ Could not find order_item_id in items.';
