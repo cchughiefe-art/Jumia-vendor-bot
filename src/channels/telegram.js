@@ -76,7 +76,6 @@ async function showSettings(ctx, vendor) {
 }
 
 async function handleCallbackQuery(ctx) {
-  // FIX: Stop the loading spinner IMMEDIATELY so the button doesn't get stuck
   await ctx.answerCallbackQuery(); 
   
   const data = ctx.callbackQuery.data; const vendor = db.prepare('SELECT * FROM vendors WHERE telegram_chat_id = ?').get(String(ctx.chat.id));
@@ -95,8 +94,14 @@ async function handleCallbackQuery(ctx) {
   if (data === 'link_whatsapp_settings') {
     const code = Math.floor(100000 + Math.random() * 900000).toString();
     db.prepare('UPDATE vendors SET whatsapp_link_code = ?, whatsapp_link_exp = ? WHERE id = ?').run(code, Date.now() + 600000, vendor.id);
-    const text = `📱 **Link WhatsApp**\n\nSend this exact message to the bot's WhatsApp number:\n\n\`LINK ${code}\`\n\n*(Expires in 10 mins)*`;
-    const kb = new InlineKeyboard().text('⬅️ Back to Settings', 'settings');
+    
+    // FIX: Format the phone number and create a wa.me link
+    const waNumber = config.whatsappPhone;
+    const waLink = `https://wa.me/${waNumber}?text=LINK%20${code}`;
+    
+    const text = `📱 **Link WhatsApp**\n\nTap the button below to open WhatsApp.\nIt will automatically pre-fill the message: \`LINK ${code}\`\n\nJust hit Send!\n\n*(Expires in 10 mins)*`;
+    
+    const kb = new InlineKeyboard().url('🟢 Open WhatsApp & Link', waLink).row().text('⬅️ Back to Settings', 'settings');
     return ctx.editMessageText(text, { parse_mode: 'Markdown', reply_markup: kb });
   }
 
@@ -114,7 +119,6 @@ async function handleCallbackQuery(ctx) {
     return;
   }
 
-  // PAGINATION LOGIC
   if (data.startsWith('orders_')) {
     const parts = data.split('_');
     const status = parts[1];
@@ -202,7 +206,15 @@ async function handleLinkWhatsAppCommand(ctx) {
   if (!vendor) return ctx.reply('Onboard first.');
   const code = Math.floor(100000 + Math.random() * 900000).toString();
   db.prepare('UPDATE vendors SET whatsapp_link_code = ?, whatsapp_link_exp = ? WHERE id = ?').run(code, Date.now() + 600000, vendor.id);
-  await ctx.reply(`📱 **Link WhatsApp**\n\nSend this exact message to the bot's WhatsApp number:\n\n\`LINK ${code}\`\n\n*(Expires in 10 mins)*`, { parse_mode: 'Markdown' });
+  
+  // FIX: Format the phone number and create a wa.me link
+  const waNumber = config.whatsappPhone;
+  const waLink = `https://wa.me/${waNumber}?text=LINK%20${code}`;
+  
+  await ctx.reply(`📱 **Link WhatsApp**\n\nTap the button below to open WhatsApp.\nIt will automatically pre-fill the message: \`LINK ${code}\`\n\nJust hit Send!\n\n*(Expires in 10 mins)*`, { 
+    parse_mode: 'Markdown',
+    reply_markup: new InlineKeyboard().url('🟢 Open WhatsApp & Link', waLink)
+  });
 }
 
 async function handleAdminVendors(ctx) {
