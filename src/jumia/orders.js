@@ -14,13 +14,24 @@ async function jumiaFetch(vendorId, path, options = {}) {
   const vendor = db.prepare('SELECT jumia_country FROM vendors WHERE id = ?').get(vendorId);
   const base = config.jumia.countryBases[vendor?.jumia_country] || config.jumia.apiBase;
   
-  const resp = await fetch(`${base}${path}`, { 
-    ...options, 
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...options.headers } 
-  });
-  
-  if (!resp.ok) throw new Error(`Jumia API error (${resp.status}): ${await resp.text()}`);
-  return resp.json();
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 10000); // 10s timeout
+
+  try {
+    const resp = await fetch(`${base}${path}`, { 
+      ...options, 
+      signal: controller.signal,
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...options.headers } 
+    });
+    clearTimeout(timeoutId);
+    
+    if (!resp.ok) throw new Error(`Jumia API error (${resp.status}): ${await resp.text()}`);
+    return resp.json();
+  } catch (error) {
+    clearTimeout(timeoutId);
+    if (error.name === 'AbortError') throw new Error('Jumia API request timed out');
+    throw error;
+  }
 }
 
 export async function fetchRecentOrders(vendorId, createdAfter) {
@@ -30,11 +41,22 @@ export async function fetchRecentOrders(vendorId, createdAfter) {
   const data = await jumiaFetch(vendorId, `/orders?${params}`);
   const orders = data?.orders || data || [];
 
-  return orders.map(order => ({
-    ...order,
-    id: String(order.number || order.orderNumber || order.id), 
-    total: order.totalAmountLocal || order.totalAmount || order.total || 'N/A'
-  }));
+  return orders.map(order => {
+    // FIX: Extract amount correctly
+    let amountStr = 'N/A';
+    const totalObj = order.totalAmountLocal || order.totalAmount;
+    if (totalObj && typeof totalObj === 'object') {
+      amountStr = `${totalObj.value || totalObj.amount || '0'} ${totalObj.currency || ''}`.trim();
+    } else if (totalObj) {
+      amountStr = String(totalObj);
+    }
+
+    return {
+      ...order,
+      id: String(order.number || order.orderNumber || order.id), 
+      total: amountStr
+    };
+  });
 }
 
 export async function fetchOrdersByStatus(vendorId, status) {
@@ -44,12 +66,10 @@ export async function fetchOrdersByStatus(vendorId, status) {
 }
 
 export async function getOrderItems(vendorId, orderId) {
-  const data = await jumiaFetch(vendorId, `/orders/items?order_id=${orderId}`);
+  // FIX: Use 'orderId' (camelCase) as required by Jumia
+  const data = await jumiaFetch(vendorId, `/orders/items?orderId=${orderId}`);
   
-  // Handle the nested structure Jumia sometimes returns
-  if (Array.isArray(data) && data.length > 0 && data[0].items) {
-    return data.flatMap(group => group.items || []);
-  }
+  if (Array.isArray(data) && data.length > 0 && data[0].items) return data.flatMap(group => group.items || []);
   if (Array.isArray(data) && data.length > 0) return data;
   if (data?.items && Array.isArray(data.items)) return data.items;
   
@@ -57,7 +77,7 @@ export async function getOrderItems(vendorId, orderId) {
 }
 
 export async function getShipmentProviders(vendorId, orderItemId) {
-  // FIX: Use 'orderItemId' (camelCase) as required by Jumia's API
+  // FIX: Use 'orderItemId' (camelCase) as required by Jumia
   const data = await jumiaFetch(vendorId, `/orders/shipment-providers?orderItemId=${orderItemId}`);
   return Array.isArray(data) ? data : data?.shipment_providers || [];
 }

@@ -106,17 +106,25 @@ async function handleCallbackQuery(ctx) {
   }
 
   if (data === 'change_hub') {
-    const recent = db.prepare('SELECT order_id FROM processed_orders WHERE vendor_id = ? ORDER BY notified_at DESC LIMIT 1').get(vendor.id);
-    if (!recent) return ctx.reply('No recent orders to fetch hubs from. You need at least one order to change your hub.');
-    await ctx.editMessageText('Fetching eligible hubs…');
     try {
-      const options = await fetchEligibleHubs(vendor.id, recent.order_id);
-      if (!options.length) return ctx.editMessageText('No hubs eligible for your recent order.');
+      const recent = db.prepare('SELECT order_id FROM processed_orders WHERE vendor_id = ? ORDER BY notified_at DESC LIMIT 1').get(vendor.id);
+      if (!recent) return ctx.reply('No recent orders to fetch hubs from. You need at least one order to change your hub.');
+      await ctx.editMessageText('Fetching eligible hubs... (Checking Jumia API)');
+      
+      const options = await Promise.race([
+        fetchEligibleHubs(vendor.id, recent.order_id),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('Jumia API took too long to respond.')), 15000))
+      ]);
+      
+      if (!options || !options.length) return ctx.editMessageText('No hubs eligible for your recent order.');
       const list = options.map((p, i) => `${i + 1}. ${p.name}`).join('\n');
       await ctx.editMessageText(`📦 Choose your new default hub:\n\n${list}\n\nReply with a number.`, { reply_markup: new InlineKeyboard().text('⬅️ Cancel', 'settings') });
       db.prepare('UPDATE vendors SET pending_hub_options = ?, pending_hub_order_ids = ? WHERE id = ?').run(JSON.stringify(options), JSON.stringify([]), vendor.id);
-    } catch (e) { await ctx.editMessageText(`Failed to fetch hubs: ${e.message}`); }
+    } catch (e) {
+      await ctx.editMessageText(`❌ Failed to fetch hubs: ${e.message}`);
+    }
     return;
+  }
   }
 
   if (data.startsWith('orders_')) {
