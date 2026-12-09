@@ -1,0 +1,146 @@
+import { Bot, InlineKeyboard, InputFile } from 'grammy';
+import { conversations, createConversation } from '@grammyjs/conversations';
+import db from '../db.js';
+import { config } from '../config.js';
+import { validateCredentials, storeVendorCredentials } from '../jumia/auth.js';
+import { cancelOrder, fetchOrdersByStatus, getOrderItems } from '../jumia/orders.js';
+import crypto from 'node:crypto';
+let bot = null; const pendingCancellations = new Map(); let pendingBroadcast = null;
+export async function initTelegram() {
+  bot = new Bot(config.telegram.botToken);
+  bot.use(conversations()); bot.use(createConversation(onboarding, 'onboard'));
+  bot.command('start', handleStart); bot.command('whoami', ctx => ctx.reply(`Your chat_id: \`${ctx.chat.id}\``, { parse_mode: 'Markdown' }));
+  bot.command('cancel', handleCancelRequest); bot.command('confirm', handleCancelConfirm); bot.command('linkwhatsapp', handleLinkWhatsApp);
+  bot.command('vendors', handleAdminVendors); bot.command('broadcast', handleAdminBroadcast); bot.command('broadcast_confirm', handleAdminBroadcastConfirm);
+  bot.on('callback_query:data', handleCallbackQuery); bot.on('message:text', handleTextMessage);
+  bot.catch(err => console.error('[telegram]', err.message));
+  bot.start({ onStart: () => console.log('[telegram] Bot started') });
+}
+async function onboarding(conversation, ctx) {
+  await ctx.reply('Welcome to Jumia Alerts!\n\nWhat is your business name?'); const nameCtx = await conversation.waitFor('message:text');
+  await ctx.reply('Email address?'); const emailCtx = await conversation.waitFor('message:text');
+  await ctx.reply('Country? Reply with: ng, ke, eg, ma, gh, or ci'); const countryCtx = await conversation.waitFor('message:text');
+  const country = countryCtx.message.text.toLowerCase(); if (!config.jumia.countryBases[country]) return ctx.reply('Invalid country. Send /start to retry.');
+  await ctx.reply('Jumia Client ID?'); const clientIdCtx = await conversation.waitFor('message:text');
+  await ctx.reply('Jumia Refresh Token?\n\n⚠️ I will delete your message right after reading it.'); const tokenCtx = await conversation.waitFor('message:text');
+  try { await ctx.api.deleteMessage(ctx.chat.id, tokenCtx.message_id); } catch {}
+  await ctx.reply('Validating…');
+  try {
+    const validated = await validateCredentials({ clientId: clientIdCtx.message.text, refreshToken: tokenCtx.message.text, country });
+    const vendorId = crypto.randomUUID();
+    db.prepare(`INSERT INTO vendors (id, business_name, email, telegram_chat_id, jumia_country, created_at) VALUES (?, ?, ?, ?, ?, ?)`).run(vendorId, nameCtx.message.text, emailCtx.message.text, String(ctx.chat.id), country, new Date().toISOString());
+    storeVendorCredentials(vendorId, { clientId: clientIdCtx.message.text, refreshToken: validated.refreshToken });
+    await ctx.reply(`✅ Connected: ${nameCtx.message.text}\n\nAuto-fulfill: ON\nHub: will be set when your first order arrives.`);
+  } catch (err) { await ctx.reply(`❌ Validation failed: ${err.message}\n\nSend /start to try again.`); }
+}
+async function handleStart(ctx) {
+  if (String(ctx.chat.id) === String(config.admin.telegramChatId)) return ctx.reply('👋 Admin mode active. Commands: /vendors, /broadcast');
+  const vendor = db.prepare('SELECT * FROM vendors WHERE telegram_chat_id = ?').get(String(ctx.chat.id));
+  if (vendor) return showDashboard(ctx, vendor); await ctx.conversation.enter('onboard');
+}
+async function showDashboard(ctx, vendor) {
+  const text = `🏪 **Seller Dashboard**\n${vendor.business_name}\nHub: ${vendor.preferred_hub_id || 'Pending setup'}\nWhatsApp: ${vendor.whatsapp_status === 'confirmed' ? '✅ Linked' : '❌ Not linked'}\nAuto-Fulfill: ${vendor.auto_fulfill ? 'ON' : 'OFF'}\n\nWhat would you like to do?`;
+  const keyboard = new InlineKeyboard().text('⏳ Pending', 'orders_pending').text('🚚 Ready to ship', 'orders_ready').row().text('📦 All Orders', 'orders_all').text('⚙️ Settings', 'settings').row().text('🔄 Refresh dashboard', 'dashboard_refresh').row();
+  if (ctx.callbackQuery) { await ctx.editMessageText(text, { parse_mode: 'Markdown', reply_markup: keyboard }); await ctx.answerCallbackQuery(); } else { await ctx.reply(text, { parse_mode: 'Markdown', reply_markup: keyboard }); }
+}
+async function handleCallbackQuery(ctx) {
+  const data = ctx.callbackQuery.data; const vendor = db.prepare('SELECT * FROM vendors WHERE telegram_chat_id = ?').get(String(ctx.chat.id));
+  if (!vendor) return ctx.answerCallbackQuery('Please /start to onboard.');
+  if (data === 'dashboard_refresh') return showDashboard(ctx, vendor);
+  if (data.startsWith('orders_')) {
+    const status = data.split('_')[1]; await ctx.editMessageText(`Fetching ${status} orders…`);
+    try {
+      const orders = await fetchOrdersByStatus(vendor.id, status);
+      if (!orders.length) { const backKb = new InlineKeyboard().text('⬅️ Back', 'dashboard_refresh'); return ctx.editMessageText(`No ${status} orders found.`, { reply_markup: backKb }); }
+      const keyboard = new InlineKeyboard();
+      orders.slice(0, 10).forEach(o => { keyboard.text(`Order ${o.id || o.order_id} · ${o.status}`, `view_order_${o.id || o.order_id}`).row(); });
+      keyboard.text('⬅️ Back', 'dashboard_refresh');
+      await ctx.editMessageText(`Orders (${status})\n\nTap an order for details.`, { reply_markup: keyboard });
+    } catch (e) { await ctx.editMessageText(`Failed to fetch orders: ${e.message}`); }
+    return ctx.answerCallbackQuery();
+  }
+  if (data.startsWith('view_order_')) {
+    const orderId = data.split('_')[2]; await ctx.editMessageText(`Fetching details for #${orderId}…`);
+    try {
+      const items = await getOrderItems(vendor.id, orderId); let text = `Order #${orderId}\n\n`;
+      items.forEach(i => { text += `${i.name || 'Item'} · ${i.sku || ''} · ${i.price || '0'} · ${i.status}\n`; });
+      const keyboard = new InlineKeyboard().text('🗑️ Cancel Order', `request_cancel_${orderId}`).row().text('⬅️ Back', 'orders_all').text('🏠 Dashboard', 'dashboard_refresh');
+      await ctx.editMessageText(text, { reply_markup: keyboard });
+    } catch (e) { await ctx.editMessageText(`Failed to load: ${e.message}`); }
+    return ctx.answerCallbackQuery();
+  }
+  if (data.startsWith('request_cancel_')) {
+    const orderId = data.split('_')[2]; const code = Math.floor(100000 + Math.random() * 900000).toString();
+    pendingCancellations.set(String(ctx.chat.id), { code, orderId, expiresAt: Date.now() + 120000 });
+    await ctx.editMessageText(`⚠️ **Confirmation Required**\n\nCancel Order #${orderId}?\nReply: \`/confirm ${code}\`\n*(Expires in 2 mins)*`, { parse_mode: 'Markdown' });
+    return ctx.answerCallbackQuery();
+  }
+  await ctx.answerCallbackQuery('Feature coming soon.');
+}
+async function handleTextMessage(ctx) {
+  const text = ctx.message.text; const chatId = String(ctx.chat.id);
+  const vendor = db.prepare('SELECT * FROM vendors WHERE telegram_chat_id = ?').get(chatId);
+  if (vendor && vendor.pending_hub_options && /^\d+$/.test(text)) {
+    const options = JSON.parse(vendor.pending_hub_options); const index = parseInt(text, 10) - 1;
+    if (index >= 0 && index < options.length) {
+      const chosen = options[index];
+      db.prepare('UPDATE vendors SET preferred_hub_id = ?, pending_hub_options = NULL, pending_hub_order_ids = NULL WHERE id = ?').run(chosen.id, vendor.id);
+      await ctx.reply(`✅ Hub saved: ${chosen.name}\nFulfilling pending orders…`);
+    } else { await ctx.reply(`Invalid choice. Reply with 1-${options.length}.`); }
+    return;
+  }
+  await ctx.reply('Send /start or /help for commands.');
+}
+async function handleCancelRequest(ctx) {
+  const orderId = ctx.match?.trim(); if (!orderId) return ctx.reply('Usage: /cancel <orderId>');
+  const code = Math.floor(100000 + Math.random() * 900000).toString();
+  pendingCancellations.set(String(ctx.chat.id), { code, orderId, expiresAt: Date.now() + 120000 });
+  await ctx.reply(`⚠️ **Confirmation Required**\n\nCancel Order #${orderId}?\nReply: \`/confirm ${code}\`\n*(Expires in 2 mins)*`, { parse_mode: 'Markdown' });
+}
+async function handleCancelConfirm(ctx) {
+  const pending = pendingCancellations.get(String(ctx.chat.id));
+  if (!pending) return ctx.reply('No pending cancellation.');
+  if (Date.now() > pending.expiresAt) { pendingCancellations.delete(String(ctx.chat.id)); return ctx.reply('Code expired.'); }
+  if (ctx.match?.trim() !== pending.code) return ctx.reply('Incorrect code.');
+  pendingCancellations.delete(String(ctx.chat.id)); await ctx.reply('✅ Verified. Cancelling...');
+  try {
+    const vendor = db.prepare('SELECT id FROM vendors WHERE telegram_chat_id = ?').get(String(ctx.chat.id));
+    await cancelOrder(vendor.id, pending.orderId); await ctx.reply(`🗑️ Order #${pending.orderId} cancelled.`);
+  } catch (e) { await ctx.reply(`❌ Failed: ${e.message}`); }
+}
+async function handleLinkWhatsApp(ctx) {
+  const vendor = db.prepare('SELECT * FROM vendors WHERE telegram_chat_id = ?').get(String(ctx.chat.id));
+  if (!vendor) return ctx.reply('Onboard first.');
+  const code = Math.floor(100000 + Math.random() * 900000).toString();
+  db.prepare('UPDATE vendors SET whatsapp_link_code = ?, whatsapp_link_exp = ? WHERE id = ?').run(code, Date.now() + 600000, vendor.id);
+  await ctx.reply(`📱 **Link WhatsApp**\n\nSend this exact message to the bot's WhatsApp number:\n\n\`LINK ${code}\`\n\n*(Expires in 10 mins)*`, { parse_mode: 'Markdown' });
+}
+async function handleAdminVendors(ctx) {
+  if (String(ctx.chat.id) !== String(config.admin.telegramChatId)) return;
+  const rows = db.prepare('SELECT business_name, jumia_country, whatsapp_status FROM vendors').all();
+  await ctx.reply(rows.map(v => `${v.business_name} (${v.jumia_country}) | WA: ${v.whatsapp_status}`).join('\n') || 'No vendors.');
+}
+async function handleAdminBroadcast(ctx) {
+  if (String(ctx.chat.id) !== String(config.admin.telegramChatId)) return;
+  const msg = ctx.match?.trim(); if (!msg) return ctx.reply('Usage: /broadcast <message>');
+  pendingBroadcast = msg; await ctx.reply(`Preview:\n\n${msg}\n\nReply /broadcast_confirm to send.`);
+}
+async function handleAdminBroadcastConfirm(ctx) {
+  if (String(ctx.chat.id) !== String(config.admin.telegramChatId)) return;
+  if (!pendingBroadcast) return ctx.reply('No broadcast pending.');
+  const vendors = db.prepare('SELECT id FROM vendors WHERE telegram_chat_id IS NOT NULL').all();
+  await ctx.reply(`Sending to ${vendors.length} vendors…`); let ok = 0, fail = 0;
+  for (const v of vendors) { const sent = await sendTelegramAlert(v.id, `📢 ${pendingBroadcast}`); sent ? ok++ : fail++; await new Promise(r => setTimeout(r, 50)); }
+  pendingBroadcast = null; await ctx.reply(`✅ Broadcast done.\nDelivered: ${ok}\nFailed: ${fail}`);
+}
+export async function alertAdmin(text) { if (!bot || !config.admin.telegramChatId) return; try { await bot.api.sendMessage(config.admin.telegramChatId, `🚨 ${text}`); } catch (e) {} }
+export async function sendTelegramAlert(vendorId, text) {
+  if (!bot) return false; const v = db.prepare('SELECT telegram_chat_id FROM vendors WHERE id = ?').get(vendorId);
+  if (!v?.telegram_chat_id) return false;
+  try { await bot.api.sendMessage(v.telegram_chat_id, text); return true; } catch (e) { return false; }
+}
+export async function sendTelegramDocument(vendorId, buffer, fileName, caption) {
+  if (!bot) return false; const v = db.prepare('SELECT telegram_chat_id FROM vendors WHERE id = ?').get(vendorId);
+  if (!v?.telegram_chat_id) return false;
+  try { await bot.api.sendDocument(v.telegram_chat_id, new InputFile(buffer, fileName), { caption }); return true; } catch (e) { return false; }
+}
