@@ -35,8 +35,15 @@ export async function jumiaFetch(vendorId, path, options = {}) {
 
 export async function fetchRecentOrders(vendorId, createdAfter) {
   const params = new URLSearchParams();
-  // FIX: Use createdAfter (camelCase) as per the Python script
-  if (createdAfter) params.set('createdAfter', createdAfter.toISOString()); 
+  
+  // FIX: Format the date to remove milliseconds (e.g., 2026-11-09T21:56:56Z)
+  if (createdAfter) {
+    const isoString = createdAfter.toISOString();
+    // This regex removes the .123 milliseconds part
+    const cleanDate = isoString.replace(/\.\d{3}Z$/, 'Z'); 
+    params.set('createdAfter', cleanDate);
+  }
+  
   const data = await jumiaFetch(vendorId, `/orders?${params}`);
   const orders = data?.orders || data || [];
 
@@ -64,12 +71,10 @@ export async function fetchOrdersByStatus(vendorId, status) {
 
 export async function getOrderItems(vendorId, orderId) {
   const data = await jumiaFetch(vendorId, `/orders/items?orderId=${orderId}`);
-  // Python script: items_data.get("items", [])
   return data.items || []; 
 }
 
 export async function getShipmentProviders(vendorId, orderItemIds) {
-  // Python script: POST with { orderItemIds }
   const data = await jumiaFetch(vendorId, '/orders/shipment-providers', {
     method: 'POST',
     body: JSON.stringify({ orderItemIds })
