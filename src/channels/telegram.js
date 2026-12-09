@@ -95,7 +95,6 @@ async function handleCallbackQuery(ctx) {
     const code = Math.floor(100000 + Math.random() * 900000).toString();
     db.prepare('UPDATE vendors SET whatsapp_link_code = ?, whatsapp_link_exp = ? WHERE id = ?').run(code, Date.now() + 600000, vendor.id);
     
-    // FIX: Format the phone number and create a wa.me link
     const waNumber = config.whatsappPhone;
     const waLink = `https://wa.me/${waNumber}?text=LINK%20${code}`;
     
@@ -106,25 +105,27 @@ async function handleCallbackQuery(ctx) {
   }
 
   if (data === 'change_hub') {
+    await ctx.editMessageText('Looking for your most recent PENDING order to fetch hubs...');
     try {
-      const recent = db.prepare('SELECT order_id FROM processed_orders WHERE vendor_id = ? ORDER BY notified_at DESC LIMIT 1').get(vendor.id);
-      if (!recent) return ctx.reply('No recent orders to fetch hubs from. You need at least one order to change your hub.');
-      await ctx.editMessageText('Fetching eligible hubs... (Checking Jumia API)');
+      const pendingOrders = await fetchOrdersByStatus(vendor.id, 'pending');
+      if (!pendingOrders || !pendingOrders.length) {
+        return ctx.editMessageText('❌ No pending orders found. Jumia only provides hubs for active orders. Please wait for a new order to arrive to change your hub.', { reply_markup: new InlineKeyboard().text('⬅️ Back to Settings', 'settings') });
+      }
       
-      const options = await Promise.race([
-        fetchEligibleHubs(vendor.id, recent.order_id),
-        new Promise((_, reject) => setTimeout(() => reject(new Error('Jumia API took too long to respond.')), 15000))
-      ]);
+      const targetOrder = pendingOrders[0];
+      await ctx.editMessageText(`Fetching hubs for Order #${targetOrder.id}...`);
       
-      if (!options || !options.length) return ctx.editMessageText('No hubs eligible for your recent order.');
+      const options = await fetchEligibleHubs(vendor.id, targetOrder.id);
+      if (!options || !options.length) return ctx.editMessageText('No hubs eligible for this order.', { reply_markup: new InlineKeyboard().text('⬅️ Back to Settings', 'settings') });
+      
       const list = options.map((p, i) => `${i + 1}. ${p.name}`).join('\n');
-      await ctx.editMessageText(`📦 Choose your new default hub:\n\n${list}\n\nReply with a number.`, { reply_markup: new InlineKeyboard().text('⬅️ Cancel', 'settings') });
+      
+      await ctx.editMessageText(`📦 Choose your new default hub (based on Order #${targetOrder.id}):\n\n${list}\n\nReply with a number.`, { reply_markup: new InlineKeyboard().text('⬅️ Cancel', 'settings') });
       db.prepare('UPDATE vendors SET pending_hub_options = ?, pending_hub_order_ids = ? WHERE id = ?').run(JSON.stringify(options), JSON.stringify([]), vendor.id);
-    } catch (e) {
-      await ctx.editMessageText(`❌ Failed to fetch hubs: ${e.message}`);
+    } catch (e) { 
+      await ctx.editMessageText(`❌ Failed to fetch hubs: ${e.message}`, { reply_markup: new InlineKeyboard().text('⬅️ Back to Settings', 'settings') }); 
     }
     return;
-  }
   }
 
   if (data.startsWith('orders_')) {
@@ -215,7 +216,6 @@ async function handleLinkWhatsAppCommand(ctx) {
   const code = Math.floor(100000 + Math.random() * 900000).toString();
   db.prepare('UPDATE vendors SET whatsapp_link_code = ?, whatsapp_link_exp = ? WHERE id = ?').run(code, Date.now() + 600000, vendor.id);
   
-  // FIX: Format the phone number and create a wa.me link
   const waNumber = config.whatsappPhone;
   const waLink = `https://wa.me/${waNumber}?text=LINK%20${code}`;
   
