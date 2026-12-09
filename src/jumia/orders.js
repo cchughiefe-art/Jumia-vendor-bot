@@ -15,7 +15,7 @@ async function jumiaFetch(vendorId, path, options = {}) {
   const base = config.jumia.countryBases[vendor?.jumia_country] || config.jumia.apiBase;
   
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 10000); // 10s timeout
+  const timeoutId = setTimeout(() => controller.abort(), 10000);
 
   try {
     const resp = await fetch(`${base}${path}`, { 
@@ -52,9 +52,7 @@ export async function fetchRecentOrders(vendorId, createdAfter) {
 
     return {
       ...order,
-      // Keep the real internal ID for API calls
       id: String(order.id), 
-      // Keep the readable number for display
       number: String(order.number || order.orderNumber || order.id),
       total: amountStr
     };
@@ -68,21 +66,16 @@ export async function fetchOrdersByStatus(vendorId, status) {
 }
 
 export async function getOrderItems(vendorId, orderId) {
-  // orderId here is the internal ID from the order object
   const data = await jumiaFetch(vendorId, `/orders/items?orderId=${orderId}`);
-  
-  // Jumia returns an array of { orderId, orderNumber, items }
-  if (Array.isArray(data) && data.length > 0 && data[0].items) {
-    return data.flatMap(group => group.items || []);
-  }
+  if (Array.isArray(data) && data.length > 0 && data[0].items) return data.flatMap(group => group.items || []);
   if (Array.isArray(data) && data.length > 0) return data;
   if (data?.items && Array.isArray(data.items)) return data.items;
-  
   return [];
 }
 
 export async function getShipmentProviders(vendorId, orderItemId) {
-  const data = await jumiaFetch(vendorId, `/orders/shipment-providers?order_item_id=${orderItemId}`);
+  // FIX: Use orderItemId (camelCase)
+  const data = await jumiaFetch(vendorId, `/orders/shipment-providers?orderItemId=${orderItemId}`);
   return Array.isArray(data) ? data : data?.shipment_providers || [];
 }
 
@@ -100,7 +93,7 @@ export async function printLabels(vendorId, orderItemIds) {
 
 export async function cancelOrder(vendorId, orderId) {
   const items = await getOrderItems(vendorId, orderId);
-  const orderItemIds = items.map(i => i.id || i.order_item_id).filter(Boolean);
+  const orderItemIds = items.map(i => i.id || i.order_item_id || i.orderItemId).filter(Boolean);
   if (!orderItemIds.length) throw new Error('No items found to cancel.');
   return jumiaFetch(vendorId, '/orders/cancel', { 
     method: 'PUT', 
