@@ -3,7 +3,7 @@ import { conversations, createConversation } from '@grammyjs/conversations';
 import db from '../db.js';
 import { config } from '../config.js';
 import { validateCredentials, storeVendorCredentials } from '../jumia/auth.js';
-import { cancelOrder, fetchOrdersByStatus, getOrderItems } from '../jumia/orders.js';
+import { cancelOrder, fetchOrdersByStatus, getOrderItems, jumiaFetch } from '../jumia/orders.js';
 import { fetchEligibleHubs, fulfillOrder } from '../jumia/fulfillment.js';
 import crypto from 'node:crypto';
 
@@ -23,6 +23,21 @@ export async function initTelegram() {
   bot.command('vendors', handleAdminVendors); 
   bot.command('broadcast', handleAdminBroadcast); 
   bot.command('broadcast_confirm', handleAdminBroadcastConfirm);
+  
+  // Add Debug Command for raw JSON
+  bot.command('debug', async (ctx) => {
+    if (String(ctx.chat.id) !== String(config.admin.telegramChatId)) return;
+    const orderId = ctx.match?.trim();
+    if (!orderId) return ctx.reply('Usage: /debug <orderId>');
+    const vendor = db.prepare('SELECT * FROM vendors WHERE telegram_chat_id = ?').get(String(ctx.chat.id));
+    try {
+      const data = await jumiaFetch(vendor.id, `/orders/items?orderId=${orderId}`);
+      const pretty = JSON.stringify(data, null, 2);
+      await ctx.reply(`Raw API Response:\n\`\`\`json\n${pretty.slice(0, 4000)}\n\`\`\``, { parse_mode: 'MarkdownV2' });
+    } catch(e) {
+      await ctx.reply(`Debug Error: ${e.message}`);
+    }
+  });
   
   bot.on('callback_query:data', handleCallbackQuery); 
   bot.on('message:text', handleTextMessage);
@@ -50,7 +65,7 @@ async function onboarding(conversation, ctx) {
 }
 
 async function handleStart(ctx) {
-  if (String(ctx.chat.id) === String(config.admin.telegramChatId)) return ctx.reply('👋 Admin mode active. Commands: /vendors, /broadcast');
+  if (String(ctx.chat.id) === String(config.admin.telegramChatId)) return ctx.reply('👋 Admin mode active. Commands: /vendors, /broadcast, /debug');
   const vendor = db.prepare('SELECT * FROM vendors WHERE telegram_chat_id = ?').get(String(ctx.chat.id));
   if (vendor) return showDashboard(ctx, vendor); 
   await ctx.conversation.enter('onboard');
@@ -109,8 +124,12 @@ async function handleCallbackQuery(ctx) {
         return ctx.editMessageText('❌ No pending orders found. Jumia only provides hubs for active orders. Please wait for a new order to arrive to change your hub.', { reply_markup: new InlineKeyboard().text('⬅️ Back to Settings', 'settings') });
       }
       const targetOrder = pendingOrders[0];
+      
+      await ctx.editMessageText(`Fetching hubs for Order #${targetOrder.number}...`);
       const options = await fetchEligibleHubs(vendor.id, targetOrder.id);
+      
       if (!options || !options.length) return ctx.editMessageText('No hubs eligible for this order.', { reply_markup: new InlineKeyboard().text('⬅️ Back to Settings', 'settings') });
+      
       const list = options.map((p, i) => `${i + 1}. ${p.name}`).join('\n');
       await ctx.editMessageText(`📦 Choose your new default hub (based on Order #${targetOrder.number}):\n\n${list}\n\nReply with a number.`, { reply_markup: new InlineKeyboard().text('⬅️ Cancel', 'settings') });
       db.prepare('UPDATE vendors SET pending_hub_options = ?, pending_hub_order_ids = ? WHERE id = ?').run(JSON.stringify(options), JSON.stringify([]), vendor.id);
@@ -160,7 +179,7 @@ async function handleCallbackQuery(ctx) {
         text += `• ${name} × ${qty} · ${price} · ${status}\n`;
       });
       
-      // ADDED: Mark as Ready to Ship button
+      // 🚚 THE "MARK AS READY TO SHIP" BUTTON
       const keyboard = new InlineKeyboard()
         .text('🚚 Mark as Ready to Ship', `fulfill_order_${orderId}`).row()
         .text('🗑️ Cancel Order', `request_cancel_${orderId}`).row()
@@ -171,7 +190,6 @@ async function handleCallbackQuery(ctx) {
     return;
   }
 
-  // ADDED: Handler for the Mark as Ready to Ship button
   if (data.startsWith('fulfill_order_')) {
     const orderId = data.split('_')[2];
     

@@ -4,7 +4,7 @@ import { config } from '../config.js';
 
 let lastRequestTime = 0;
 
-async function jumiaFetch(vendorId, path, options = {}) {
+export async function jumiaFetch(vendorId, path, options = {}) {
   const now = Date.now(); 
   const timeSinceLast = now - lastRequestTime;
   if (timeSinceLast < 350) await new Promise(r => setTimeout(r, 350 - timeSinceLast));
@@ -46,10 +46,13 @@ export async function fetchRecentOrders(vendorId, createdAfter) {
       amountStr = `${totalObj.value || totalObj.amount || '0'} ${totalObj.currency || ''}`.trim();
     } else if (totalObj) amountStr = String(totalObj);
 
+    // Aggressively find the correct Order ID
+    const correctId = order.id || order.orderId || order.code || order.number;
+
     return {
       ...order,
-      id: String(order.id), 
-      number: String(order.number || order.orderNumber || order.id),
+      id: String(correctId), 
+      number: String(order.number || order.orderNumber || order.code || correctId),
       total: amountStr
     };
   });
@@ -62,46 +65,51 @@ export async function fetchOrdersByStatus(vendorId, status) {
 }
 
 export async function getOrderItems(vendorId, orderId) {
-  // API returns an array of { orderId, orderNumber, items: [...] }
+  if (!orderId || orderId === 'undefined') throw new Error('Invalid orderId passed to getOrderItems');
+  
   const data = await jumiaFetch(vendorId, `/orders/items?orderId=${orderId}`);
   
-  if (Array.isArray(data) && data.length > 0 && data[0].items) {
-    // Return the items array, ensuring each has a usable ID
-    return data.flatMap(group => (group.items || []).map(item => ({
+  if (Array.isArray(data)) {
+    if (data.length > 0 && data[0].items) {
+      return data.flatMap(group => (group.items || []).map(item => ({
+        ...item,
+        order_item_id: item.order_item_id || item.orderItemId || item.id
+      })));
+    }
+    return data.map(item => ({
       ...item,
-      // Jumia uses orderItemId (camelCase) in some versions, or order_item_id
       order_item_id: item.order_item_id || item.orderItemId || item.id
-    })));
+    }));
   }
   return [];
 }
 
 export async function getShipmentProviders(vendorId, orderItemId) {
-  const data = await jumiaFetch(vendorId, `/orders/shipment-providers?orderItemId=${orderItemId}`);
-  return Array.isArray(data) ? data : data?.shipment_providers || [];
+  if (!orderItemId || orderItemId === 'undefined') throw new Error('Missing order_item_id');
+  // STRICT snake_case for shipment providers
+  const data = await jumiaFetch(vendorId, `/orders/shipment-providers?order_item_id=${orderItemId}`);
+  return Array.isArray(data) ? data : data?.shipment_providers || data?.shipmentProviders || [];
 }
 
 export async function packOrders(vendorId, orderItemIds, providerId) {
-  // Jumia expects orderItems: [{id, shipmentProviderId}]
   const orderItems = orderItemIds.map(id => ({ id, shipmentProviderId: providerId }));
   return jumiaFetch(vendorId, '/orders/pack', { 
     method: 'POST', 
-    body: JSON.stringify({ orderItems }) 
+    body: JSON.stringify({ order_items: orderItems }) 
   });
 }
 
 export async function markReadyToShip(vendorId, orderItemIds) {
-  // Jumia expects orderItemIds (camelCase)
   return jumiaFetch(vendorId, '/orders/ready-to-ship', { 
     method: 'POST', 
-    body: JSON.stringify({ orderItemIds }) 
+    body: JSON.stringify({ order_item_ids: orderItemIds }) 
   });
 }
 
 export async function printLabels(vendorId, orderItemIds) {
   return jumiaFetch(vendorId, '/orders/print-labels', { 
     method: 'POST', 
-    body: JSON.stringify({ orderItemIds }) 
+    body: JSON.stringify({ order_item_ids: orderItemIds }) 
   });
 }
 
@@ -111,6 +119,6 @@ export async function cancelOrder(vendorId, orderId) {
   if (!orderItemIds.length) throw new Error('No items found to cancel.');
   return jumiaFetch(vendorId, '/orders/cancel', { 
     method: 'PUT', 
-    body: JSON.stringify({ orderItemIds }) 
+    body: JSON.stringify({ order_item_ids: orderItemIds }) 
   });
 }
