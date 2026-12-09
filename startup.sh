@@ -1,51 +1,45 @@
 #!/bin/bash
+set -euo pipefail
 
-# Configuration
 REPO_URL="https://github.com/cchughiefe-art/Jumia-vendor-bot.git"
 DIR_NAME="Jumia-vendor-bot"
 
 echo "🚀 Starting Deployment Process..."
 
-# 1. Check if Node.js is installed
-if ! command -v node &> /dev/null; then
-    echo "❌ Node.js is not installed. Please install Node.js 20+ first."
-    exit 1
+if ! command -v node >/dev/null 2>&1; then
+  echo "❌ Node.js 22+ is required (the app uses node:sqlite)."
+  exit 1
+fi
+NODE_MAJOR="$(node -p 'Number(process.versions.node.split(".")[0])')"
+if [ "$NODE_MAJOR" -lt 22 ]; then
+  echo "❌ Node.js 22+ is required. Current version: $(node --version)"
+  exit 1
 fi
 
-# 2. Install PM2 globally if not installed
-if ! command -v pm2 &> /dev/null; then
-    echo "📦 Installing PM2 process manager..."
-    npm install -g pm2
+if ! command -v pm2 >/dev/null 2>&1; then
+  echo "📦 Installing PM2 process manager..."
+  npm install -g pm2
 fi
 
-# 3. Clone or Pull the repository
-if [ -d "$DIR_NAME" ]; then
-    echo "📂 Repository exists. Pulling latest changes..."
-    cd "$DIR_NAME"
-    git pull origin main
+if [ -d "$DIR_NAME/.git" ]; then
+  echo "📂 Repository exists. Pulling latest changes..."
+  cd "$DIR_NAME"
+  git pull --ff-only origin main
 else
-    echo "📥 Cloning repository from GitHub..."
-    git clone "$REPO_URL"
-    cd "$DIR_NAME"
+  echo "📥 Cloning repository from GitHub..."
+  git clone "$REPO_URL" "$DIR_NAME"
+  cd "$DIR_NAME"
 fi
 
-# 4. Install dependencies
-echo "📦 Installing npm dependencies..."
 npm install
-
-# 5. Setup .env file if it doesn't exist
 if [ ! -f .env ]; then
-    echo "📝 Creating .env file from example..."
-    cp .env.example .env
-    echo "⚠️ WARNING: You must edit .env with your actual tokens before the bot will work!"
+  cp .env.example .env
+  echo "⚠️ Created .env.example copy. Add your real tokens and encryption key before starting."
+  exit 1
 fi
 
-# 6. Start or Restart the bot using PM2
-echo "🔄 Starting/Restarting the bot..."
 pm2 restart jumia-bot --update-env 2>/dev/null || pm2 start src/index.js --name "jumia-bot"
-
-# 7. Save PM2 state so it restarts on server reboot
 pm2 save
 
-echo "✅ Deployment Complete!"
-echo "To view the WhatsApp Pairing Code and logs, run: pm2 logs jumia-bot"
+echo "✅ Deployment complete."
+echo "View logs with: pm2 logs jumia-bot"
