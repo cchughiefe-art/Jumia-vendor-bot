@@ -9,7 +9,8 @@ db.exec(`
     telegram_chat_id TEXT, whatsapp_jid TEXT, whatsapp_status TEXT NOT NULL DEFAULT 'pending',
     whatsapp_link_code TEXT, whatsapp_link_exp INTEGER, jumia_country TEXT NOT NULL DEFAULT 'ng',
     auto_fulfill INTEGER DEFAULT 1, preferred_hub_id TEXT, pending_hub_options TEXT,
-    pending_hub_order_ids TEXT, created_at TEXT NOT NULL
+    pending_hub_order_ids TEXT, created_at TEXT NOT NULL,
+    active INTEGER NOT NULL DEFAULT 1
   );
   CREATE TABLE IF NOT EXISTS vendor_credentials (
     vendor_id TEXT PRIMARY KEY REFERENCES vendors(id) ON DELETE CASCADE,
