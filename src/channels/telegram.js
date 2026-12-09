@@ -19,7 +19,7 @@ export async function initTelegram() {
   bot.command('whoami', ctx => ctx.reply(`Your chat_id: \`${ctx.chat.id}\``, { parse_mode: 'Markdown' }));
   bot.command('cancel', handleCancelRequest); 
   bot.command('confirm', handleCancelConfirm); 
-  bot.command('linkwhatsapp', handleLinkWhatsAppCommand); // Keep command for quick access
+  bot.command('linkwhatsapp', handleLinkWhatsAppCommand); 
   bot.command('vendors', handleAdminVendors); 
   bot.command('broadcast', handleAdminBroadcast); 
   bot.command('broadcast_confirm', handleAdminBroadcastConfirm);
@@ -59,10 +59,10 @@ async function handleStart(ctx) {
 async function showDashboard(ctx, vendor) {
   const text = `🏪 **Seller Dashboard**\n${vendor.business_name}\nHub: ${vendor.preferred_hub_id || 'Pending setup'}\nWhatsApp: ${vendor.whatsapp_status === 'confirmed' ? '✅ Linked' : '❌ Not linked'}\nAuto-Fulfill: ${vendor.auto_fulfill ? 'ON' : 'OFF'}\n\nWhat would you like to do?`;
   const keyboard = new InlineKeyboard()
-    .text('⏳ Pending', 'orders_pending').text('🚚 Ready to ship', 'orders_ready').row()
-    .text('📦 All Orders', 'orders_all').text('⚙️ Settings', 'settings').row()
-    .text('🔄 Refresh dashboard', 'dashboard_refresh').row();
-  if (ctx.callbackQuery) { await ctx.editMessageText(text, { parse_mode: 'Markdown', reply_markup: keyboard }); await ctx.answerCallbackQuery(); } else { await ctx.reply(text, { parse_mode: 'Markdown', reply_markup: keyboard }); }
+    .text('⏳ Pending', 'orders_pending_1').text('🚚 Ready to ship', 'orders_ready_1').row()
+    .text('📦 All Orders', 'orders_all_1').text('⚙️ Settings', 'settings').row()
+    .text('🔄 Refresh', 'dashboard_refresh').row();
+  if (ctx.callbackQuery) { await ctx.editMessageText(text, { parse_mode: 'Markdown', reply_markup: keyboard }); } else { await ctx.reply(text, { parse_mode: 'Markdown', reply_markup: keyboard }); }
 }
 
 async function showSettings(ctx, vendor) {
@@ -73,12 +73,14 @@ async function showSettings(ctx, vendor) {
     .text('📱 Link / Update WhatsApp', 'link_whatsapp_settings').row()
     .text('⬅️ Back to Dashboard', 'dashboard_refresh');
   await ctx.editMessageText(text, { parse_mode: 'Markdown', reply_markup: keyboard });
-  await ctx.answerCallbackQuery();
 }
 
 async function handleCallbackQuery(ctx) {
+  // FIX: Stop the loading spinner IMMEDIATELY so the button doesn't get stuck
+  await ctx.answerCallbackQuery(); 
+  
   const data = ctx.callbackQuery.data; const vendor = db.prepare('SELECT * FROM vendors WHERE telegram_chat_id = ?').get(String(ctx.chat.id));
-  if (!vendor) return ctx.answerCallbackQuery('Please /start to onboard.');
+  if (!vendor) return ctx.reply('Please /start to onboard.');
   
   if (data === 'dashboard_refresh') return showDashboard(ctx, vendor);
   if (data === 'settings') return showSettings(ctx, vendor);
@@ -100,7 +102,7 @@ async function handleCallbackQuery(ctx) {
 
   if (data === 'change_hub') {
     const recent = db.prepare('SELECT order_id FROM processed_orders WHERE vendor_id = ? ORDER BY notified_at DESC LIMIT 1').get(vendor.id);
-    if (!recent) return ctx.answerCallbackQuery('No recent orders to fetch hubs from. You need at least one order to change your hub.', { show_alert: true });
+    if (!recent) return ctx.reply('No recent orders to fetch hubs from. You need at least one order to change your hub.');
     await ctx.editMessageText('Fetching eligible hubs…');
     try {
       const options = await fetchEligibleHubs(vendor.id, recent.order_id);
@@ -109,20 +111,37 @@ async function handleCallbackQuery(ctx) {
       await ctx.editMessageText(`📦 Choose your new default hub:\n\n${list}\n\nReply with a number.`, { reply_markup: new InlineKeyboard().text('⬅️ Cancel', 'settings') });
       db.prepare('UPDATE vendors SET pending_hub_options = ?, pending_hub_order_ids = ? WHERE id = ?').run(JSON.stringify(options), JSON.stringify([]), vendor.id);
     } catch (e) { await ctx.editMessageText(`Failed to fetch hubs: ${e.message}`); }
-    return ctx.answerCallbackQuery();
+    return;
   }
 
+  // PAGINATION LOGIC
   if (data.startsWith('orders_')) {
-    const status = data.split('_')[1]; await ctx.editMessageText(`Fetching ${status} orders…`);
+    const parts = data.split('_');
+    const status = parts[1];
+    const page = parseInt(parts[2] || '1', 10);
+    
+    await ctx.editMessageText(`Fetching ${status} orders (Page ${page})…`);
     try {
       const orders = await fetchOrdersByStatus(vendor.id, status);
       if (!orders.length) { const backKb = new InlineKeyboard().text('⬅️ Back', 'dashboard_refresh'); return ctx.editMessageText(`No ${status} orders found.`, { reply_markup: backKb }); }
+
+      const limit = 5;
+      const totalPages = Math.ceil(orders.length / limit);
+      const startIndex = (page - 1) * limit;
+      const currentOrders = orders.slice(startIndex, startIndex + limit);
+
       const keyboard = new InlineKeyboard();
-      orders.slice(0, 10).forEach(o => { keyboard.text(`Order ${o.id || o.order_id} · ${o.status}`, `view_order_${o.id || o.order_id}`).row(); });
-      keyboard.text('⬅️ Back', 'dashboard_refresh');
-      await ctx.editMessageText(`Orders (${status})\n\nTap an order for details.`, { reply_markup: keyboard });
+      currentOrders.forEach(o => { keyboard.text(`Order ${o.id} · ${o.status}`, `view_order_${o.id}`).row(); });
+      
+      if (page > 1) keyboard.text('⬅️ Prev', `orders_${status}_${page - 1}`);
+      if (page < totalPages) keyboard.text('Next ➡️', `orders_${status}_${page + 1}`);
+      if (page > 1 || page < totalPages) keyboard.row();
+      
+      keyboard.text('🏠 Dashboard', 'dashboard_refresh');
+      
+      await ctx.editMessageText(`Orders (${status})\nPage ${page} of ${totalPages}\n\nTap an order for details.`, { reply_markup: keyboard });
     } catch (e) { await ctx.editMessageText(`Failed to fetch orders: ${e.message}`); }
-    return ctx.answerCallbackQuery();
+    return;
   }
 
   if (data.startsWith('view_order_')) {
@@ -130,20 +149,18 @@ async function handleCallbackQuery(ctx) {
     try {
       const items = await getOrderItems(vendor.id, orderId); let text = `Order #${orderId}\n\n`;
       items.forEach(i => { text += `${i.name || 'Item'} · ${i.sku || ''} · ${i.price || '0'} · ${i.status}\n`; });
-      const keyboard = new InlineKeyboard().text('🗑️ Cancel Order', `request_cancel_${orderId}`).row().text('⬅️ Back', 'orders_all').text('🏠 Dashboard', 'dashboard_refresh');
+      const keyboard = new InlineKeyboard().text('🗑️ Cancel Order', `request_cancel_${orderId}`).row().text('⬅️ Back', 'orders_all_1').text('🏠 Dashboard', 'dashboard_refresh');
       await ctx.editMessageText(text, { reply_markup: keyboard });
     } catch (e) { await ctx.editMessageText(`Failed to load: ${e.message}`); }
-    return ctx.answerCallbackQuery();
+    return;
   }
 
   if (data.startsWith('request_cancel_')) {
     const orderId = data.split('_')[2]; const code = Math.floor(100000 + Math.random() * 900000).toString();
     pendingCancellations.set(String(ctx.chat.id), { code, orderId, expiresAt: Date.now() + 120000 });
     await ctx.editMessageText(`⚠️ **Confirmation Required**\n\nCancel Order #${orderId}?\nReply: \`/confirm ${code}\`\n*(Expires in 2 mins)*`, { parse_mode: 'Markdown' });
-    return ctx.answerCallbackQuery();
+    return;
   }
-
-  await ctx.answerCallbackQuery('Feature coming soon.');
 }
 
 async function handleTextMessage(ctx) {

@@ -4,8 +4,11 @@ import { fulfillOrder, fetchEligibleHubs } from './fulfillment.js';
 import { sendTelegramAlert, sendTelegramDocument, alertAdmin } from '../channels/telegram.js';
 import { sendWhatsAppAlert } from '../channels/baileys.js';
 import { config } from '../config.js';
+
 const lastPoll = new Map();
+
 export async function startPolling() { pollOnce(); setInterval(pollOnce, config.pollIntervalMinutes * 60_000); }
+
 async function pollOnce() {
   const vendors = db.prepare("SELECT * FROM vendors WHERE active = 1").all();
   for (const vendor of vendors) {
@@ -15,11 +18,14 @@ async function pollOnce() {
       for (const order of orders) {
         const orderId = order.id || order.order_id;
         if (!orderId) continue;
+        
         const seen = db.prepare('SELECT 1 FROM processed_orders WHERE vendor_id = ? AND order_id = ?').get(vendor.id, orderId);
         if (seen) continue;
+
         const text = `🛒 New Jumia order #${orderId}\nAmount: ${order.total || 'N/A'}`;
         await sendTelegramAlert(vendor.id, text);
         sendWhatsAppAlert(vendor, text);
+
         if (vendor.auto_fulfill) {
           if (!vendor.preferred_hub_id) {
             try {
@@ -41,6 +47,7 @@ async function pollOnce() {
             }
           }
         }
+
         db.prepare('INSERT OR IGNORE INTO processed_orders (vendor_id, order_id, channel, notified_at) VALUES (?, ?, ?, ?)').run(vendor.id, orderId, 'telegram', new Date().toISOString());
       }
       lastPoll.set(vendor.id, new Date());
