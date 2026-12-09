@@ -1,6 +1,8 @@
-import Database from 'better-sqlite3';
-const db = new Database('jumia-saas.db');
-db.pragma('journal_mode = WAL');
+import { DatabaseSync } from 'node:sqlite';
+
+const db = new DatabaseSync('jumia-saas.db');
+db.exec('PRAGMA journal_mode = WAL;');
+
 db.exec(`
   CREATE TABLE IF NOT EXISTS vendors (
     id TEXT PRIMARY KEY, business_name TEXT NOT NULL, email TEXT NOT NULL UNIQUE,
@@ -19,5 +21,7 @@ db.exec(`
   );
   CREATE TABLE IF NOT EXISTS global_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `);
+
 db.prepare('INSERT OR IGNORE INTO global_settings (key, value) VALUES (?, ?)').run('admin_alerts_enabled', '1');
+
 export default db;
