@@ -34,7 +34,6 @@ export async function jumiaFetch(vendorId, path, options = {}) {
 }
 
 export async function fetchRecentOrders(vendorId) {
-  // Removed createdAfter to avoid strict date parsing 400 errors
   const data = await jumiaFetch(vendorId, `/orders`);
   const orders = data?.orders || data || [];
 
@@ -65,10 +64,11 @@ export async function getOrderItems(vendorId, orderId) {
   return data.items || []; 
 }
 
+// === USER'S EXACT FIX APPLIED HERE ===
 export async function getShipmentProviders(vendorId, orderItemIds) {
-  if (!orderItemIds || !orderItemIds.length) return [];
+  if (!orderItemIds || orderItemIds.length === 0) return [];
 
-  // FIX: Use GET with repeated orderItemId query parameters
+  // Official way: GET with repeated orderItemId query params
   const params = new URLSearchParams();
   orderItemIds.forEach(id => params.append('orderItemId', id));
 
@@ -78,7 +78,8 @@ export async function getShipmentProviders(vendorId, orderItemIds) {
     { method: 'GET' }
   );
 
-  // FIX: Flatten the nested response
+  console.log('RAW shipment-providers response:', JSON.stringify(data, null, 2)); // ← keep this for debugging
+
   const providers = [];
   const seen = new Set();
 
@@ -98,6 +99,7 @@ export async function getShipmentProviders(vendorId, orderItemIds) {
 
   return providers;
 }
+// ===================================
 
 export async function packItems(vendorId, orderItemIds, shippingProvider = null, deliveryType = 'DROPOFF', trackingCode = null) {
   const payload = { orderItemIds, deliveryType };

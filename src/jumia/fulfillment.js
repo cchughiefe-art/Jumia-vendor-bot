@@ -1,6 +1,7 @@
 import db from '../db.js';
 import { getOrderItems, getShipmentProviders, packItems, printLabels, markReadyToShip } from './orders.js';
 
+// === USER'S EXACT FIX APPLIED HERE ===
 export async function fetchEligibleHubs(vendorId, orderId) {
   const items = await getOrderItems(vendorId, orderId);
   const pendingItems = items.filter(i => (i.status || '').toUpperCase() === 'PENDING');
@@ -12,7 +13,7 @@ export async function fetchEligibleHubs(vendorId, orderId) {
   const orderItemIds = pendingItems.map(i => i.id);
   const providers = await getShipmentProviders(vendorId, orderItemIds);
 
-  if (!providers || providers.length === 0) {
+  if (!providers.length) {
     return {
       dropshipping: true,
       options: [],
@@ -28,6 +29,7 @@ export async function fetchEligibleHubs(vendorId, orderId) {
 
   return { dropshipping: false, options };
 }
+// ===================================
 
 export async function fulfillOrder(vendorId, orderId, preferredHubId = null, trackingCode = null) {
   const vendor = db.prepare('SELECT * FROM vendors WHERE id = ?').get(vendorId);
@@ -41,7 +43,6 @@ export async function fulfillOrder(vendorId, orderId, preferredHubId = null, tra
     }
 
     const orderItemIds = pendingItems.map(i => i.id);
-
     const providers = await getShipmentProviders(vendorId, orderItemIds);
     
     if (!providers.length) {
@@ -89,8 +90,8 @@ export async function fulfillOrder(vendorId, orderId, preferredHubId = null, tra
     }
 
     await markReadyToShip(vendorId, orderItemIds);
-
     return { ok: true, label: labelData, hub: shippingProvider };
+
   } catch (err) {
     return { ok: false, stage: 'api', reason: err.message };
   }
