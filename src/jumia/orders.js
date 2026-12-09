@@ -63,7 +63,6 @@ export async function fetchOrdersByStatus(vendorId, status) {
 
 export async function getOrderItems(vendorId, orderId) {
   const data = await jumiaFetch(vendorId, `/orders/items?orderId=${orderId}`);
-  // Official: Returns array of {orderId, orderNumber, items} [citation:14]
   if (Array.isArray(data) && data.length > 0 && data[0].items) {
     return data.flatMap(group => (group.items || []).map(item => ({
       ...item,
@@ -74,12 +73,15 @@ export async function getOrderItems(vendorId, orderId) {
 }
 
 export async function getShipmentProviders(vendorId, orderItemId) {
-  if (!orderItemId) throw new Error('Missing order_item_id');
-  const data = await jumiaFetch(vendorId, `/orders/shipment-providers?order_item_id=${orderItemId}`);
+  if (!orderItemId || String(orderItemId).trim() === '') {
+    throw new Error('Missing orderItemId for shipment providers request');
+  }
+  
+  // STRICT: The API error explicitly demands 'orderItemId' (camelCase)
+  const data = await jumiaFetch(vendorId, `/orders/shipment-providers?orderItemId=${encodeURIComponent(orderItemId)}`);
   return Array.isArray(data) ? data : data?.shipment_providers || data?.shipmentProviders || [];
 }
 
-// NEW: Use v2/orders/pack with the correct packages payload
 export async function packOrders(vendorId, orderItemIds, providerId) {
   const packages = [{
     shipmentProviderId: providerId,
