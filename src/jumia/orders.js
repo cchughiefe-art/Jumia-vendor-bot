@@ -30,7 +30,6 @@ export async function fetchRecentOrders(vendorId, createdAfter) {
   const data = await jumiaFetch(vendorId, `/orders?${params}`);
   const orders = data?.orders || data || [];
 
-  // FIX: Map the correct Jumia field names so we don't get UUIDs and N/A
   return orders.map(order => ({
     ...order,
     id: String(order.number || order.orderNumber || order.id), 
@@ -47,26 +46,19 @@ export async function fetchOrdersByStatus(vendorId, status) {
 export async function getOrderItems(vendorId, orderId) {
   const data = await jumiaFetch(vendorId, `/orders/items?order_id=${orderId}`);
   
-  // FIX: Jumia sometimes returns a nested structure like [{ orderId, items: [...] }]
+  // Handle the nested structure Jumia sometimes returns
   if (Array.isArray(data) && data.length > 0 && data[0].items) {
     return data.flatMap(group => group.items || []);
   }
+  if (Array.isArray(data) && data.length > 0) return data;
+  if (data?.items && Array.isArray(data.items)) return data.items;
   
-  // Sometimes it returns the array directly
-  if (Array.isArray(data) && data.length > 0) {
-    return data;
-  }
-
-  // Sometimes it's wrapped in an 'items' object
-  if (data?.items && Array.isArray(data.items)) {
-    return data.items;
-  }
-
   return [];
 }
 
 export async function getShipmentProviders(vendorId, orderItemId) {
-  const data = await jumiaFetch(vendorId, `/orders/shipment-providers?order_item_id=${orderItemId}`);
+  // FIX: Use 'orderItemId' (camelCase) as required by Jumia's API
+  const data = await jumiaFetch(vendorId, `/orders/shipment-providers?orderItemId=${orderItemId}`);
   return Array.isArray(data) ? data : data?.shipment_providers || [];
 }
 
