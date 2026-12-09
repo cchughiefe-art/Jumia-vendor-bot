@@ -72,34 +72,50 @@ export async function getOrderItems(vendorId, orderId) {
   return [];
 }
 
-export async function getShipmentProviders(vendorId, orderItemId) {
+export async function getShipmentProviders(vendorId, orderItemId, orderId) {
   if (!orderItemId) throw new Error('Missing orderItemId');
-  // FINAL FIX: Use orderItemId (camelCase) as strictly required by Jumia
-  const data = await jumiaFetch(vendorId, `/orders/shipment-providers?orderItemId=${encodeURIComponent(orderItemId)}`);
-  return Array.isArray(data) ? data : data?.shipment_providers || data?.shipmentProviders || [];
+  
+  // Try 1: orderItemId (camelCase)
+  let data = await jumiaFetch(vendorId, `/orders/shipment-providers?orderItemId=${encodeURIComponent(orderItemId)}`);
+  let providers = Array.isArray(data) ? data : data?.shipment_providers || data?.shipmentProviders || [];
+  if (providers.length > 0) return providers;
+
+  // Try 2: order_item_id (snake_case) - sometimes required for Pickup Stations
+  data = await jumiaFetch(vendorId, `/orders/shipment-providers?order_item_id=${encodeURIComponent(orderItemId)}`);
+  providers = Array.isArray(data) ? data : data?.shipment_providers || data?.shipmentProviders || [];
+  if (providers.length > 0) return providers;
+
+  // Try 3: orderId (sometimes required for Dropshipping/Pickup)
+  if (orderId) {
+    data = await jumiaFetch(vendorId, `/orders/shipment-providers?orderId=${encodeURIComponent(orderId)}`);
+    providers = Array.isArray(data) ? data : data?.shipment_providers || data?.shipmentProviders || [];
+    if (providers.length > 0) return providers;
+  }
+
+  // If all fail, log the last response so we can see it
+  console.log(`[Jumia API] No providers found for item ${orderItemId} / order ${orderId}. Last response:`, data);
+  return [];
 }
 
 export async function packOrders(vendorId, orderItemIds, providerId) {
-  // Jumia v1 pack payload requires camelCase orderItems
   const orderItems = orderItemIds.map(id => ({ id, shipmentProviderId: providerId }));
   return jumiaFetch(vendorId, '/orders/pack', { 
     method: 'POST', 
-    body: JSON.stringify({ orderItems }) 
+    body: JSON.stringify({ order_items: orderItems }) 
   });
 }
 
 export async function markReadyToShip(vendorId, orderItemIds) {
-  // Jumia requires camelCase orderItemIds
   return jumiaFetch(vendorId, '/orders/ready-to-ship', { 
     method: 'POST', 
-    body: JSON.stringify({ orderItemIds }) 
+    body: JSON.stringify({ order_item_ids: orderItemIds }) 
   });
 }
 
 export async function printLabels(vendorId, orderItemIds) {
   return jumiaFetch(vendorId, '/orders/print-labels', { 
     method: 'POST', 
-    body: JSON.stringify({ orderItemIds }) 
+    body: JSON.stringify({ order_item_ids: orderItemIds }) 
   });
 }
 
@@ -109,6 +125,6 @@ export async function cancelOrder(vendorId, orderId) {
   if (!orderItemIds.length) throw new Error('No items found to cancel.');
   return jumiaFetch(vendorId, '/orders/cancel', { 
     method: 'PUT', 
-    body: JSON.stringify({ orderItemIds }) 
+    body: JSON.stringify({ order_item_ids: orderItemIds }) 
   });
 }
