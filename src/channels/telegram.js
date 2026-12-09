@@ -3,7 +3,7 @@ import { conversations, createConversation } from '@grammyjs/conversations';
 import db from '../db.js';
 import { config } from '../config.js';
 import { validateCredentials, storeVendorCredentials } from '../jumia/auth.js';
-import { cancelOrder, fetchOrdersByStatus, getOrderItems, jumiaFetch } from '../jumia/orders.js';
+import { cancelOrder, fetchOrdersByStatus, getOrderItems, jumiaFetch, getShipmentProviders } from '../jumia/orders.js';
 import { fetchEligibleHubs, fulfillOrder } from '../jumia/fulfillment.js';
 import crypto from 'node:crypto';
 
