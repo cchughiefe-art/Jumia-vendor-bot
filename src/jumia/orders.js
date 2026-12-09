@@ -85,9 +85,9 @@ export async function getOrderItems(vendorId, orderId) {
 }
 
 export async function getShipmentProviders(vendorId, orderItemId) {
-  if (!orderItemId || orderItemId === 'undefined') throw new Error('Missing order_item_id');
-  // STRICT snake_case for shipment providers
-  const data = await jumiaFetch(vendorId, `/orders/shipment-providers?order_item_id=${orderItemId}`);
+  if (!orderItemId || orderItemId === 'undefined') throw new Error('Missing orderItemId');
+  // FIX: API explicitly requires camelCase orderItemId
+  const data = await jumiaFetch(vendorId, `/orders/shipment-providers?orderItemId=${orderItemId}`);
   return Array.isArray(data) ? data : data?.shipment_providers || data?.shipmentProviders || [];
 }
 

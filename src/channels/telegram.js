@@ -29,7 +29,9 @@ export async function initTelegram() {
     if (String(ctx.chat.id) !== String(config.admin.telegramChatId)) return;
     const orderId = ctx.match?.trim();
     if (!orderId) return ctx.reply('Usage: /debug <orderId>');
-    const vendor = db.prepare('SELECT * FROM vendors WHERE telegram_chat_id = ?').get(String(ctx.chat.id));
+    // Fallback: Use the first available vendor for debugging
+    const vendor = db.prepare('SELECT * FROM vendors LIMIT 1').get();
+    if (!vendor) return ctx.reply('No vendors found in DB to use for debug.');
     try {
       const data = await jumiaFetch(vendor.id, `/orders/items?orderId=${orderId}`);
       const pretty = JSON.stringify(data, null, 2);
