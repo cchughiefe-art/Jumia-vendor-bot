@@ -8,7 +8,7 @@ export async function fetchEligibleHubs(vendorId, orderId) {
   const orderItemIds = items.map(i => i.order_item_id).filter(Boolean);
   if (!orderItemIds.length) throw new Error('Order items are missing IDs.');
 
-  const providerSets = await Promise.all(orderItemIds.map(id => getShipmentProviders(vendorId, id, orderId)));
+  const providerSets = await Promise.all(orderItemIds.map(id => getShipmentProviders(vendorId, id)));
   const first = providerSets[0] || [];
   
   return first
