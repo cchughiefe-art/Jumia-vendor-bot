@@ -46,13 +46,10 @@ export async function fetchRecentOrders(vendorId, createdAfter) {
       amountStr = `${totalObj.value || totalObj.amount || '0'} ${totalObj.currency || ''}`.trim();
     } else if (totalObj) amountStr = String(totalObj);
 
-    // Aggressively find the correct Order ID
-    const correctId = order.id || order.orderId || order.code || order.number;
-
     return {
       ...order,
-      id: String(correctId), 
-      number: String(order.number || order.orderNumber || order.code || correctId),
+      id: String(order.id), 
+      number: String(order.number || order.orderNumber || order.id),
       total: amountStr
     };
   });
@@ -65,34 +62,27 @@ export async function fetchOrdersByStatus(vendorId, status) {
 }
 
 export async function getOrderItems(vendorId, orderId) {
-  if (!orderId || orderId === 'undefined') throw new Error('Invalid orderId passed to getOrderItems');
-  
   const data = await jumiaFetch(vendorId, `/orders/items?orderId=${orderId}`);
   
-  if (Array.isArray(data)) {
-    if (data.length > 0 && data[0].items) {
-      return data.flatMap(group => (group.items || []).map(item => ({
-        ...item,
-        order_item_id: item.order_item_id || item.orderItemId || item.id
-      })));
-    }
-    return data.map(item => ({
+  // OFFICIAL: GET /orders/items returns array of {orderId, orderNumber, items}
+  if (Array.isArray(data) && data.length > 0 && data[0].items) {
+    return data.flatMap(group => (group.items || []).map(item => ({
       ...item,
       order_item_id: item.order_item_id || item.orderItemId || item.id
-    }));
+    })));
   }
   return [];
 }
 
 export async function getShipmentProviders(vendorId, orderItemId) {
-  if (!orderItemId) throw new Error('Missing orderItemId');
-  
-  // STRICT: Use orderItemId as required by the API error message
-  const data = await jumiaFetch(vendorId, `/orders/shipment-providers?orderItemId=${orderItemId}`);
+  if (!orderItemId) throw new Error('Missing order_item_id');
+  // OFFICIAL: parameter is order_item_id (snake_case) per MCP schema
+  const data = await jumiaFetch(vendorId, `/orders/shipment-providers?order_item_id=${orderItemId}`);
   return Array.isArray(data) ? data : data?.shipment_providers || data?.shipmentProviders || [];
 }
 
 export async function packOrders(vendorId, orderItemIds, providerId) {
+  // OFFICIAL v1 payload: order_items: [{id, shipmentProviderId}]
   const orderItems = orderItemIds.map(id => ({ id, shipmentProviderId: providerId }));
   return jumiaFetch(vendorId, '/orders/pack', { 
     method: 'POST', 
@@ -101,6 +91,7 @@ export async function packOrders(vendorId, orderItemIds, providerId) {
 }
 
 export async function markReadyToShip(vendorId, orderItemIds) {
+  // OFFICIAL: order_item_ids
   return jumiaFetch(vendorId, '/orders/ready-to-ship', { 
     method: 'POST', 
     body: JSON.stringify({ order_item_ids: orderItemIds }) 
