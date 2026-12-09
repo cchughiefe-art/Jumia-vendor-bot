@@ -24,7 +24,6 @@ async function jumiaFetch(vendorId, path, options = {}) {
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...options.headers } 
     });
     clearTimeout(timeoutId);
-    
     if (!resp.ok) throw new Error(`Jumia API error (${resp.status}): ${await resp.text()}`);
     return resp.json();
   } catch (error) {
@@ -37,7 +36,6 @@ async function jumiaFetch(vendorId, path, options = {}) {
 export async function fetchRecentOrders(vendorId, createdAfter) {
   const params = new URLSearchParams();
   if (createdAfter) params.set('created_after', createdAfter.toISOString());
-  
   const data = await jumiaFetch(vendorId, `/orders?${params}`);
   const orders = data?.orders || data || [];
 
@@ -46,9 +44,7 @@ export async function fetchRecentOrders(vendorId, createdAfter) {
     const totalObj = order.totalAmountLocal || order.totalAmount;
     if (totalObj && typeof totalObj === 'object') {
       amountStr = `${totalObj.value || totalObj.amount || '0'} ${totalObj.currency || ''}`.trim();
-    } else if (totalObj) {
-      amountStr = String(totalObj);
-    }
+    } else if (totalObj) amountStr = String(totalObj);
 
     return {
       ...order,
@@ -66,37 +62,55 @@ export async function fetchOrdersByStatus(vendorId, status) {
 }
 
 export async function getOrderItems(vendorId, orderId) {
+  // API returns an array of { orderId, orderNumber, items: [...] }
   const data = await jumiaFetch(vendorId, `/orders/items?orderId=${orderId}`);
-  if (Array.isArray(data) && data.length > 0 && data[0].items) return data.flatMap(group => group.items || []);
-  if (Array.isArray(data) && data.length > 0) return data;
-  if (data?.items && Array.isArray(data.items)) return data.items;
+  
+  if (Array.isArray(data) && data.length > 0 && data[0].items) {
+    // Return the items array, ensuring each has a usable ID
+    return data.flatMap(group => (group.items || []).map(item => ({
+      ...item,
+      // Jumia uses orderItemId (camelCase) in some versions, or order_item_id
+      order_item_id: item.order_item_id || item.orderItemId || item.id
+    })));
+  }
   return [];
 }
 
 export async function getShipmentProviders(vendorId, orderItemId) {
-  // FIX: Use orderItemId (camelCase)
   const data = await jumiaFetch(vendorId, `/orders/shipment-providers?orderItemId=${orderItemId}`);
   return Array.isArray(data) ? data : data?.shipment_providers || [];
 }
 
-export async function packOrders(vendorId, payload) { 
-  return jumiaFetch(vendorId, '/orders/pack', { method: 'POST', body: JSON.stringify(payload) }); 
+export async function packOrders(vendorId, orderItemIds, providerId) {
+  // Jumia expects orderItems: [{id, shipmentProviderId}]
+  const orderItems = orderItemIds.map(id => ({ id, shipmentProviderId: providerId }));
+  return jumiaFetch(vendorId, '/orders/pack', { 
+    method: 'POST', 
+    body: JSON.stringify({ orderItems }) 
+  });
 }
 
-export async function markReadyToShip(vendorId, orderItemIds) { 
-  return jumiaFetch(vendorId, '/orders/ready-to-ship', { method: 'POST', body: JSON.stringify({ order_item_ids: orderItemIds }) }); 
+export async function markReadyToShip(vendorId, orderItemIds) {
+  // Jumia expects orderItemIds (camelCase)
+  return jumiaFetch(vendorId, '/orders/ready-to-ship', { 
+    method: 'POST', 
+    body: JSON.stringify({ orderItemIds }) 
+  });
 }
 
-export async function printLabels(vendorId, orderItemIds) { 
-  return jumiaFetch(vendorId, '/orders/print-labels', { method: 'POST', body: JSON.stringify({ order_item_ids: orderItemIds }) }); 
+export async function printLabels(vendorId, orderItemIds) {
+  return jumiaFetch(vendorId, '/orders/print-labels', { 
+    method: 'POST', 
+    body: JSON.stringify({ orderItemIds }) 
+  });
 }
 
 export async function cancelOrder(vendorId, orderId) {
   const items = await getOrderItems(vendorId, orderId);
-  const orderItemIds = items.map(i => i.id || i.order_item_id || i.orderItemId).filter(Boolean);
+  const orderItemIds = items.map(i => i.order_item_id).filter(Boolean);
   if (!orderItemIds.length) throw new Error('No items found to cancel.');
   return jumiaFetch(vendorId, '/orders/cancel', { 
     method: 'PUT', 
-    body: JSON.stringify({ order_item_ids: orderItemIds }) 
+    body: JSON.stringify({ orderItemIds }) 
   });
 }

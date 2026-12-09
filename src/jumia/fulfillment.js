@@ -5,8 +5,7 @@ export async function fetchEligibleHubs(vendorId, orderId) {
   const items = await getOrderItems(vendorId, orderId);
   if (!items.length) throw new Error('No items found in this order.');
   
-  // Check for id, order_item_id, or orderItemId
-  const orderItemIds = items.map(i => i.id || i.order_item_id || i.orderItemId).filter(Boolean);
+  const orderItemIds = items.map(i => i.order_item_id).filter(Boolean);
   if (!orderItemIds.length) throw new Error('Order items are missing IDs.');
 
   const providerSets = await Promise.all(orderItemIds.map(id => getShipmentProviders(vendorId, id)));
@@ -23,20 +22,23 @@ export async function fulfillOrder(vendorId, orderId) {
 
   try {
     const items = await getOrderItems(vendorId, orderId);
-    const orderItemIds = items.map(i => i.id || i.order_item_id || i.orderItemId).filter(Boolean);
+    const orderItemIds = items.map(i => i.order_item_id).filter(Boolean);
     if (!orderItemIds.length) return { ok: false, stage: 'items', reason: 'No items' };
 
-    const packRes = await packOrders(vendorId, { order_item_ids: orderItemIds, shipment_provider_id: vendor.preferred_hub_id });
-    if (packRes?.refused_items?.length > 0 || packRes?.refused?.length > 0) return { ok: false, stage: 'pack', reason: 'Jumia refused items.' };
+    // 1. Pack (using correct payload)
+    await packOrders(vendorId, orderItemIds, vendor.preferred_hub_id);
     
+    // 2. Mark ready to ship
     await markReadyToShip(vendorId, orderItemIds);
-    await new Promise(r => setTimeout(r, 1500));
     
+    // 3. Read-back verification
+    await new Promise(r => setTimeout(r, 1500));
     const verifyItems = await getOrderItems(vendorId, orderId);
     if (!verifyItems.every(i => ['ready_to_ship', 'READY_TO_SHIP', 'packed'].includes(String(i.status).toLowerCase()))) {
-      return { ok: false, stage: 'verify', reason: 'Jumia did not update.' };
+      return { ok: false, stage: 'verify', reason: 'Jumia did not update status to ready-to-ship.' };
     }
     
+    // 4. Print Label
     const labelRes = await printLabels(vendorId, orderItemIds);
     const labels = labelRes?.labels || labelRes?.data || [];
     if (!labels.length) return { ok: false, stage: 'label', reason: 'Empty label response' };

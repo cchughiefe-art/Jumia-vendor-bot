@@ -108,14 +108,10 @@ async function handleCallbackQuery(ctx) {
       if (!pendingOrders || !pendingOrders.length) {
         return ctx.editMessageText('❌ No pending orders found. Jumia only provides hubs for active orders. Please wait for a new order to arrive to change your hub.', { reply_markup: new InlineKeyboard().text('⬅️ Back to Settings', 'settings') });
       }
-      
       const targetOrder = pendingOrders[0];
-      // Use internal ID for fetching hubs, but display readable number
       const options = await fetchEligibleHubs(vendor.id, targetOrder.id);
-      
       if (!options || !options.length) return ctx.editMessageText('No hubs eligible for this order.', { reply_markup: new InlineKeyboard().text('⬅️ Back to Settings', 'settings') });
       const list = options.map((p, i) => `${i + 1}. ${p.name}`).join('\n');
-      
       await ctx.editMessageText(`📦 Choose your new default hub (based on Order #${targetOrder.number}):\n\n${list}\n\nReply with a number.`, { reply_markup: new InlineKeyboard().text('⬅️ Cancel', 'settings') });
       db.prepare('UPDATE vendors SET pending_hub_options = ?, pending_hub_order_ids = ? WHERE id = ?').run(JSON.stringify(options), JSON.stringify([]), vendor.id);
     } catch (e) { 
@@ -128,29 +124,22 @@ async function handleCallbackQuery(ctx) {
     const parts = data.split('_');
     const status = parts[1];
     const page = parseInt(parts[2] || '1', 10);
-    
     await ctx.editMessageText(`Fetching ${status} orders (Page ${page})…`);
     try {
       const orders = await fetchOrdersByStatus(vendor.id, status);
       if (!orders.length) { const backKb = new InlineKeyboard().text('⬅️ Back', 'dashboard_refresh'); return ctx.editMessageText(`No ${status} orders found.`, { reply_markup: backKb }); }
-
       const limit = 5;
       const totalPages = Math.ceil(orders.length / limit);
       const startIndex = (page - 1) * limit;
       const currentOrders = orders.slice(startIndex, startIndex + limit);
-
       const keyboard = new InlineKeyboard();
       currentOrders.forEach(o => { 
-        // Button text shows readable number, callback carries internal ID
         keyboard.text(`Order ${o.number} · ${o.status}`, `view_order_${o.id}`).row(); 
       });
-      
       if (page > 1) keyboard.text('⬅️ Prev', `orders_${status}_${page - 1}`);
       if (page < totalPages) keyboard.text('Next ➡️', `orders_${status}_${page + 1}`);
       if (page > 1 || page < totalPages) keyboard.row();
-      
       keyboard.text('🏠 Dashboard', 'dashboard_refresh');
-      
       await ctx.editMessageText(`Orders (${status})\nPage ${page} of ${totalPages}\n\nTap an order for details.`, { reply_markup: keyboard });
     } catch (e) { await ctx.editMessageText(`Failed to fetch orders: ${e.message}`); }
     return;
@@ -160,8 +149,18 @@ async function handleCallbackQuery(ctx) {
     const orderId = data.split('_')[2]; 
     await ctx.editMessageText(`Fetching details for #${orderId}…`);
     try {
-      const items = await getOrderItems(vendor.id, orderId); let text = `Order #${orderId}\n\n`;
-      items.forEach(i => { text += `${i.name || 'Item'} · ${i.sku || ''} · ${i.price || '0'} · ${i.status}\n`; });
+      const items = await getOrderItems(vendor.id, orderId); 
+      let text = `Order #${orderId}\n\n`;
+      
+      // Extract correct product name and quantity
+      items.forEach(i => {
+        const name = i.productName || i.name || i.product?.name || 'Item';
+        const qty = i.quantity || 1;
+        const price = i.price || i.unitPrice || '0';
+        const status = i.status || 'PENDING';
+        text += `• ${name} × ${qty} · ${price} · ${status}\n`;
+      });
+      
       const keyboard = new InlineKeyboard().text('🗑️ Cancel Order', `request_cancel_${orderId}`).row().text('⬅️ Back', 'orders_all_1').text('🏠 Dashboard', 'dashboard_refresh');
       await ctx.editMessageText(text, { reply_markup: keyboard });
     } catch (e) { await ctx.editMessageText(`Failed to load: ${e.message}`); }
@@ -215,10 +214,8 @@ async function handleLinkWhatsAppCommand(ctx) {
   if (!vendor) return ctx.reply('Onboard first.');
   const code = Math.floor(100000 + Math.random() * 900000).toString();
   db.prepare('UPDATE vendors SET whatsapp_link_code = ?, whatsapp_link_exp = ? WHERE id = ?').run(code, Date.now() + 600000, vendor.id);
-  
   const waNumber = config.whatsappPhone;
   const waLink = `https://wa.me/${waNumber}?text=LINK%20${code}`;
-  
   await ctx.reply(`📱 **Link WhatsApp**\n\nTap the button below to open WhatsApp.\nIt will automatically pre-fill the message: \`LINK ${code}\`\n\nJust hit Send!\n\n*(Expires in 10 mins)*`, { 
     parse_mode: 'Markdown',
     reply_markup: new InlineKeyboard().url('🟢 Open WhatsApp & Link', waLink)
