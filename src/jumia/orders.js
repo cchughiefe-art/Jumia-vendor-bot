@@ -33,18 +33,10 @@ export async function jumiaFetch(vendorId, path, options = {}) {
   }
 }
 
-export async function fetchRecentOrders(vendorId, createdAfter) {
-  const params = new URLSearchParams();
-  
-  // FIX: Format the date to remove milliseconds (e.g., 2026-11-09T21:56:56Z)
-  if (createdAfter) {
-    const isoString = createdAfter.toISOString();
-    // This regex removes the .123 milliseconds part
-    const cleanDate = isoString.replace(/\.\d{3}Z$/, 'Z'); 
-    params.set('createdAfter', cleanDate);
-  }
-  
-  const data = await jumiaFetch(vendorId, `/orders?${params}`);
+export async function fetchRecentOrders(vendorId) {
+  // FIX: Removed the createdAfter parameter to avoid 400 Invalid Date errors.
+  // We will rely on the local database (processed_orders) to filter duplicates.
+  const data = await jumiaFetch(vendorId, `/orders`);
   const orders = data?.orders || data || [];
 
   return orders.map(order => {
@@ -64,7 +56,7 @@ export async function fetchRecentOrders(vendorId, createdAfter) {
 }
 
 export async function fetchOrdersByStatus(vendorId, status) {
-  const orders = await fetchRecentOrders(vendorId, new Date(Date.now() - 30 * 24 * 60 * 60 * 1000));
+  const orders = await fetchRecentOrders(vendorId);
   if (status === 'all') return orders;
   return orders.filter(o => (o.status || '').toLowerCase().includes(status.toLowerCase()));
 }
