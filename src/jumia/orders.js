@@ -74,12 +74,13 @@ export async function getOrderItems(vendorId, orderId) {
 
 export async function getShipmentProviders(vendorId, orderItemId) {
   if (!orderItemId) throw new Error('Missing orderItemId');
-  const data = await jumiaFetch(vendorId, `/orders/shipment-providers?order_item_id=${encodeURIComponent(orderItemId)}`);
+  // FINAL FIX: Use orderItemId (camelCase) as strictly required by Jumia
+  const data = await jumiaFetch(vendorId, `/orders/shipment-providers?orderItemId=${encodeURIComponent(orderItemId)}`);
   return Array.isArray(data) ? data : data?.shipment_providers || data?.shipmentProviders || [];
 }
 
-// FIX: Use camelCase 'orderItems' and standard /orders/pack endpoint
 export async function packOrders(vendorId, orderItemIds, providerId) {
+  // Jumia v1 pack payload requires camelCase orderItems
   const orderItems = orderItemIds.map(id => ({ id, shipmentProviderId: providerId }));
   return jumiaFetch(vendorId, '/orders/pack', { 
     method: 'POST', 
@@ -87,15 +88,14 @@ export async function packOrders(vendorId, orderItemIds, providerId) {
   });
 }
 
-// FIX: Use camelCase 'orderItemIds'
 export async function markReadyToShip(vendorId, orderItemIds) {
+  // Jumia requires camelCase orderItemIds
   return jumiaFetch(vendorId, '/orders/ready-to-ship', { 
     method: 'POST', 
     body: JSON.stringify({ orderItemIds }) 
   });
 }
 
-// FIX: Use camelCase 'orderItemIds'
 export async function printLabels(vendorId, orderItemIds) {
   return jumiaFetch(vendorId, '/orders/print-labels', { 
     method: 'POST', 

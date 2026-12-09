@@ -28,13 +28,8 @@ export async function fulfillOrder(vendorId, orderId) {
     // 1. PACK (camelCase payload)
     await packOrders(vendorId, orderItemIds, vendor.preferred_hub_id);
     
-    // 2. WAIT FOR PACK TO PROPAGATE (repo waits for tracking number)
+    // 2. WAIT for Jumia to process the pack
     await new Promise(r => setTimeout(r, 3000)); 
-    const afterPack = await getOrderItems(vendorId, orderId);
-    if (!afterPack.every(i => i.trackingNumber)) {
-       // Give it a bit more time if needed, or fail gracefully
-       await new Promise(r => setTimeout(r, 3000));
-    }
     
     // 3. MARK READY TO SHIP (camelCase payload)
     await markReadyToShip(vendorId, orderItemIds);
