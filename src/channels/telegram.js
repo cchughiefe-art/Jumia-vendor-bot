@@ -1,4 +1,4 @@
-import { Bot, InlineKeyboard, InputFile } from 'grammy';
+import { Bot, InlineKeyboard, InputFile, session } from 'grammy';
 import { conversations, createConversation } from '@grammyjs/conversations';
 import db from '../db.js';
 import { config } from '../config.js';
@@ -8,6 +8,7 @@ import crypto from 'node:crypto';
 let bot = null; const pendingCancellations = new Map(); let pendingBroadcast = null;
 export async function initTelegram() {
   bot = new Bot(config.telegram.botToken);
+  bot.use(session({ initial: () => ({}) }));
   bot.use(conversations()); bot.use(createConversation(onboarding, 'onboard'));
   bot.command('start', handleStart); bot.command('whoami', ctx => ctx.reply(`Your chat_id: \`${ctx.chat.id}\``, { parse_mode: 'Markdown' }));
   bot.command('cancel', handleCancelRequest); bot.command('confirm', handleCancelConfirm); bot.command('linkwhatsapp', handleLinkWhatsApp);
