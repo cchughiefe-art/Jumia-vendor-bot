@@ -33,6 +33,31 @@ test('free-credit gifts are owner-only, exact, idempotent and never become paid 
   assert.equal(f.b.account(user).bonus.available,7);assert.equal(f.b.invoices(user).length,0);assert.equal(f.store.db.prepare('SELECT COUNT(*) n FROM billing_payments').get().n,0);
 });
 
+test('free pilot invite links are owner-only, single-use, expire, and grant unlimited free access',t=>{
+  const f=fixture(t);assert.throws(()=>f.b.createFreePilotInvite(other),/Only/);
+  const invite=f.b.createFreePilotInvite(owner);assert.match(invite.token,/^[a-f0-9]{32}$/);
+  assert.equal(f.b.claimFreePilotInvite('500',invite.token),true);
+  assert.equal(f.b.account('500').mode,'free');assert.equal(f.b.account('500').freePilot,true);
+  assert.throws(()=>f.b.claimFreePilotInvite('600',invite.token),/expired or has already been used/);
+  assert.throws(()=>f.b.claimFreePilotInvite('500','invalid'),/invalid/);
+});
+test('free pilot access can be revoked without deleting remaining credits and cannot be revoked with held orders',t=>{
+  const f=fixture(t);f.b.grantFreePilot(owner,user);
+  f.store.db.prepare('UPDATE billing_credits SET available=9 WHERE user=?').run(user);
+  assert.throws(()=>f.b.revokeFreePilot(other,user),/Only/);
+  f.store.db.prepare('UPDATE billing_credits SET held=1 WHERE user=?').run(user);
+  assert.throws(()=>f.b.revokeFreePilot(owner,user),/pending order reservations/);
+  f.store.db.prepare('UPDATE billing_credits SET held=0 WHERE user=?').run(user);
+  const balance=f.b.revokeFreePilot(owner,user);
+  assert.equal(f.b.account(user).mode,'credits');assert.equal(f.b.account(user).freePilot,false);
+  assert.equal(balance.available,9);
+  assert.throws(()=>f.b.revokeFreePilot(owner,user),/does not have a revocable free pilot grant/);
+});
+test('expired free pilot invitations cannot be redeemed',t=>{
+  const f=fixture(t),invite=f.b.createFreePilotInvite(owner);f.advance(7*86400000+1);
+  assert.throws(()=>f.b.claimFreePilotInvite('500',invite.token),/expired or has already been used/);
+});
+
 test('gift reservations refund on terminal failures and consume once across both channels',t=>{
   const f=fixture(t);f.b.grantGift(owner,user,2,randomUUID());f.queue('telegram:bonus');f.queue('whatsapp:bonus','WhatsApp');
   const ticket=f.b.begin('telegram:bonus');f.b.begin('whatsapp:bonus');assert.deepEqual(f.b.account(user).bonus,{available:1,held:1,used:0});
