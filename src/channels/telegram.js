@@ -50,18 +50,29 @@ export async function initTelegram() {
 
   bot.command('debug_hubs', async (ctx) => {
     if (String(ctx.chat.id) !== String(config.admin.telegramChatId)) return;
-    const orderId = ctx.match?.trim();
-    if (!orderId) return ctx.reply('Usage: /debug_hubs <orderId>');
+    const suppliedId = ctx.match?.trim();
+    if (!suppliedId) return ctx.reply('Usage: /debug_hubs <orderId or orderItemId>');
     const vendor = db.prepare('SELECT * FROM vendors LIMIT 1').get();
     if (!vendor) return ctx.reply('No vendors found in DB.');
     try {
-      const items = await getOrderItems(vendor.id, orderId);
-      const orderItemIds = items.filter(i => (i.status || '').toUpperCase() === 'PENDING').map(i => i.id).filter(Boolean);
-      if (!orderItemIds.length) return ctx.reply('No PENDING items found.');
+      // A UUID is treated as an order-item ID and queried directly.
+      // Any other value is treated as a parent order ID and resolved to pending items.
+      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(suppliedId);
+      let orderItemIds;
+      if (isUuid) {
+        orderItemIds = [suppliedId];
+      } else {
+        const items = await getOrderItems(vendor.id, suppliedId);
+        orderItemIds = items
+          .filter(i => (i.status || '').toUpperCase() === 'PENDING')
+          .map(i => i.order_item_id || i.id)
+          .filter(Boolean);
+      }
+      if (!orderItemIds.length) return ctx.reply('No PENDING order items found for that order ID.');
       const params = new URLSearchParams();
       orderItemIds.forEach(id => params.append('orderItemId', id));
       const raw = await jumiaFetch(vendor.id, `/orders/shipment-providers?${params.toString()}`, { method: 'GET' });
-      await ctx.reply(`Raw Providers JSON:\n\`\`\`json\n${JSON.stringify(raw, null, 2).slice(0, 4000)}\n\`\`\``);
+      await ctx.reply(`Queried order item ID(s): ${orderItemIds.join(', ')}\nRaw Providers JSON:\n\`\`\`json\n${JSON.stringify(raw, null, 2).slice(0, 4000)}\n\`\`\``);
     } catch(e) {
       await ctx.reply(`Debug Error: ${e.message}`);
     }
