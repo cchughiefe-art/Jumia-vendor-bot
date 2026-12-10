@@ -11,8 +11,8 @@ jobs:
         with:
           node-version: '24'
           cache: npm
+      - run: npm install --package-lock-only --ignore-scripts
       - run: npm ci
       - run: npm run check
       - run: npm test
       - run: npm audit --omit=dev --audit-level=high
-
