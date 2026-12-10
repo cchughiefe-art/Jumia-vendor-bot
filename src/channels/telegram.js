@@ -79,7 +79,6 @@ export async function initTelegram() {
   });
 
   bot.command('sethub_item', async (ctx) => {
-    if (String(ctx.chat.id) === String(config.admin.telegramChatId)) return ctx.reply('Use this command from the vendor Telegram account, not the admin account.');
     const orderItemId = ctx.match?.trim();
     if (!orderItemId) return ctx.reply('Usage: /sethub_item <orderItemId>');
     const vendor = db.prepare('SELECT * FROM vendors WHERE telegram_chat_id = ?').get(String(ctx.chat.id));
@@ -100,8 +99,8 @@ export async function initTelegram() {
       if (!options.length) return ctx.reply('Jumia returned no eligible hubs for this order item.');
       db.prepare('UPDATE vendors SET pending_hub_options = ?, pending_hub_order_ids = ? WHERE id = ?')
         .run(JSON.stringify(options), JSON.stringify([orderItemId]), vendor.id);
-      const list = options.map((p, i) => `${i + 1}. ${p.name}`).join('\\n');
-      await ctx.reply(`Eligible hubs for item ${orderItemId}:\\n\\n${list}\\n\\nReply with the number of the hub you want to save as your default.`);
+      const list = options.map((p, i) => `${i + 1}. ${p.name}`).join('\n');
+      await ctx.reply(`Eligible hubs for item ${orderItemId}:\n\n${list}\n\nReply with the number of the hub you want to save as your default.`);
     } catch (e) {
       await ctx.reply(`Failed to fetch hubs: ${e.message}`);
     }
