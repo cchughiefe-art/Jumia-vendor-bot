@@ -47,7 +47,7 @@ export class Billing {
   }
   createFreePilotInvite(actor){
     if(actor!==this.owner)throw Error('Only the bot owner can invite a free pilot vendor.');
-    const token=randomBytes(16).toString('hex'),key='freePilotInvite:'+hash(token),expires=this.now()+7*86400000;
+    const token=randomUUID().replace(/-/g,''),key='freePilotInvite:'+hash(token),expires=this.now()+7*86400000;
     this.store.set(key,{createdBy:actor,createdAt:this.now(),expires});
     this.store.audit({at:this.now(),user:actor,action:'Free pilot invitation created',expires});
     return {token,expires};
