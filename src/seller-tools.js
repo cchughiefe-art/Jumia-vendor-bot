@@ -497,10 +497,10 @@ export class SellerTools {
     const memberships = this.store.db.prepare("SELECT k FROM kv WHERE k LIKE 'sellerMembership:%'").all();
     const shops = this.store.db.prepare("SELECT k FROM kv WHERE k LIKE 'sellerShop:%'").all();
     const open = (this.store.get('supportTickets') || []).filter(entry => entry.status === 'open').length;
-    return this.reply(chat, '🔐 PLATFORM ADMIN STATION\\n\\nSeller/staff accounts: ' + memberships.length + '\\nConnected shops: ' + shops.length +
-      '\\nOpen support requests: ' + open + '\\nQueued service notices: ' + this.store.db.prepare("SELECT COUNT(*) n FROM kv WHERE k LIKE 'serviceNotice:%' OR k LIKE 'supportNotice:%'").get().n +
-      '\\nPending owner notices: ' + this.store.db.prepare('SELECT COUNT(*) n FROM outbox').get().n + '\\nWhatsApp: ' + (this.wa.online ? 'connected' : 'offline') +
-      '\\n\\nPlatform-wide controls are restricted to the configured bot owner.', [
+    return this.reply(chat, '🔐 PLATFORM ADMIN STATION\n\nSeller/staff accounts: ' + memberships.length + '\nConnected shops: ' + shops.length +
+      '\nOpen support requests: ' + open + '\nQueued service notices: ' + this.store.db.prepare("SELECT COUNT(*) n FROM kv WHERE k LIKE 'serviceNotice:%' OR k LIKE 'supportNotice:%'").get().n +
+      '\nPending owner notices: ' + this.store.db.prepare('SELECT COUNT(*) n FROM outbox').get().n + '\nWhatsApp: ' + (this.wa.online ? 'connected' : 'offline') +
+      '\n\nPlatform-wide controls are restricted to the configured bot owner.', [
         [row('👥 Vendor onboarding','vendors:all:0'), row('🏪 Shop directory','adminShops:0')],
         [row('💳 Billing administration','billingAdmin'), row('🎫 Support inbox','tickets')],
         [row('🩺 Platform health','health'), row('⚠️ Operations review','review')],
@@ -512,9 +512,9 @@ export class SellerTools {
     const rows = this.store.db.prepare("SELECT k FROM kv WHERE k LIKE 'sellerShop:%' ORDER BY k").all()
       .map(({k}) => this.store.get(k)).filter(shop => shop && typeof shop.id === 'string');
     const page = rows.slice(offset, offset + 10);
-    const body = page.map(shop => shop.name + '\\nShop ID: ' + shop.id + '\\nVendor Telegram ID: ' + shop.owner +
-      '\\nStatus: ' + (shop.disabled ? 'Disabled' : 'Connected')).join('\\n\\n');
-    return this.reply(chat, '🏪 Platform shop directory · ' + rows.length + ' shops\\n\\n' + (body || 'No vendor shops are connected.'), [
+    const body = page.map(shop => shop.name + '\nShop ID: ' + shop.id + '\nVendor Telegram ID: ' + shop.owner +
+      '\nStatus: ' + (shop.disabled ? 'Disabled' : 'Connected')).join('\n\n');
+    return this.reply(chat, '🏪 Platform shop directory · ' + rows.length + ' shops\n\n' + (body || 'No vendor shops are connected.'), [
       ...(offset ? [row('⬅️ Previous','adminShops:' + Math.max(0, offset - 10))] : []),
       ...(rows.length > offset + 10 ? [row('Next ➡️','adminShops:' + (offset + 10))] : []),
       row('🔐 Admin station','admin')
@@ -536,7 +536,7 @@ export class SellerTools {
     if((action&&!action.startsWith('tools:catalog'))||['/start','/menu','/cancel','/tools'].includes(input))this.catalog.cancelLookup(user);
     const join = input.match(/^\/(?:join\s+|start\s+invite_)([a-f0-9]{24})$/);
     const toolAction = action.startsWith('tools:');
-    const adminCommand = /^\\/(plan_set|default_plan|grant_plan|reply_ticket|close_ticket)(?:\\s|$)/.test(input);
+    const adminCommand = /^\/(plan_set|default_plan|grant_plan|reply_ticket|close_ticket)(?:\s|$)/.test(input);
     const adminAction = toolAction && /^tools:(admin|adminShops|billingAdmin|billingReceipts|billingReview|billingVerify|billingReject|billingGifts|vendors)(?::|$)/.test(action);
     if (user !== this.owner && (adminCommand || adminAction)) {
       if (callbackId) await this.telegram('answerCallbackQuery', { callback_query_id: callbackId, text: 'Admin access only.' }).catch(() => {});
