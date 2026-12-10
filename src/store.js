@@ -307,26 +307,28 @@ export class Store {
       });
   }
   retryAlert(user, id, platformOwner, now = Date.now()) {
-    const row = this.db.prepare('SELECT tenant,owner,channel,state FROM alert_deliveries WHERE id=?').get(id);
-    if (!row || row.state !== 'dead') return false;
-    const shop = this.get('sellerShop:' + row.tenant);
-    if (!shop || shop.owner !== row.owner ||
-        !(this.get('sellerMembership:' + row.owner) || []).includes('sellerShop:' + row.tenant)) return false;
-    if (String(user) !== row.owner && String(user) !== String(platformOwner)) return false;
-    let changed = 0;
-    if (row.channel === 'WhatsApp' && id.startsWith('whatsapp:')) {
-      changed = this.db.prepare("UPDATE notifications SET state='pending',attempts=0,available=?,last_code=NULL WHERE id=? AND state='dead'")
-        .run(now, id.slice('whatsapp:'.length)).changes;
-    } else if (row.channel === 'Telegram' && id.startsWith('telegram:')) {
-      const replyId = Number(id.slice('telegram:'.length));
-      if (!Number.isSafeInteger(replyId) || replyId < 1) return false;
-      changed = this.db.prepare("UPDATE telegram_replies SET state='pending',attempts=0,available=? WHERE id=? AND state='dead'")
-        .run(now, replyId).changes;
-    }
-    if (changed !== 1) return false;
-    this.db.prepare("UPDATE alert_deliveries SET state='pending',attempts=0,updated=?,code=NULL WHERE id=? AND state='dead'")
-      .run(now, id);
-    return true;
+    return this.transaction(() => {
+      const row = this.db.prepare('SELECT tenant,owner,channel,state FROM alert_deliveries WHERE id=?').get(id);
+      if (!row || row.state !== 'dead') return false;
+      const shop = this.get('sellerShop:' + row.tenant);
+      if (!shop || shop.owner !== row.owner ||
+          !(this.get('sellerMembership:' + row.owner) || []).includes('sellerShop:' + row.tenant)) return false;
+      if (String(user) !== row.owner && String(user) !== String(platformOwner)) return false;
+      let changed = 0;
+      if (row.channel === 'WhatsApp' && id.startsWith('whatsapp:')) {
+        changed = this.db.prepare("UPDATE notifications SET state='pending',attempts=0,available=?,last_code=NULL WHERE id=? AND state='dead'")
+          .run(now, id.slice('whatsapp:'.length)).changes;
+      } else if (row.channel === 'Telegram' && id.startsWith('telegram:')) {
+        const replyId = Number(id.slice('telegram:'.length));
+        if (!Number.isSafeInteger(replyId) || replyId < 1) return false;
+        changed = this.db.prepare("UPDATE telegram_replies SET state='pending',attempts=0,available=? WHERE id=? AND state='dead'")
+          .run(now, replyId).changes;
+      }
+      if (changed !== 1) return false;
+      this.db.prepare("UPDATE alert_deliveries SET state='pending',attempts=0,updated=?,code=NULL WHERE id=? AND state='dead'")
+        .run(now, id);
+      return true;
+    });
   }
   queueOrderReply(body, tenant, owner, orderNumber, billing) {
     return this.transaction(() => {
