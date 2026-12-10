@@ -43,9 +43,8 @@ test('free pilot invite links are owner-only, single-use, expire, and grant unli
 });
 test('free pilot access can be revoked without deleting remaining credits and cannot be revoked with held orders',t=>{
   const f=fixture(t);f.b.grantFreePilot(owner,user);
-  f.store.db.prepare('UPDATE billing_credits SET available=9 WHERE user=?').run(user);
+  f.store.db.prepare('INSERT INTO billing_credits(user,available,held,used) VALUES (?,9,1,0) ON CONFLICT(user) DO UPDATE SET available=9,held=1').run(user);
   assert.throws(()=>f.b.revokeFreePilot(other,user),/Only/);
-  f.store.db.prepare('UPDATE billing_credits SET held=1 WHERE user=?').run(user);
   assert.throws(()=>f.b.revokeFreePilot(owner,user),/pending order reservations/);
   f.store.db.prepare('UPDATE billing_credits SET held=0 WHERE user=?').run(user);
   const balance=f.b.revokeFreePilot(owner,user);
