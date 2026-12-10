@@ -40,8 +40,8 @@ async function pollOnce() {
             try {
               const hubs = await fetchEligibleHubs(vendor.id, orderId);
               if (hubs.options.length) {
-                await sendTelegramHubOptions(vendor.id, orderId, hubs.options);
-                db.prepare('INSERT OR IGNORE INTO processed_orders (vendor_id, order_id, channel, notified_at) VALUES (?, ?, ?, ?)').run(vendor.id, orderId, 'hub_prompt', new Date().toISOString());
+                const sent = await sendTelegramHubOptions(vendor.id, orderId, hubs.options);
+                if (sent) db.prepare('INSERT OR IGNORE INTO processed_orders (vendor_id, order_id, channel, notified_at) VALUES (?, ?, ?, ?)').run(vendor.id, orderId, 'hub_prompt', new Date().toISOString());
               } else {
                 await sendTelegramAlert(vendor.id, '⚠️ Auto-fulfilment is waiting: no eligible hubs for order #' + order.number + '. The order remains pending.');
               }
