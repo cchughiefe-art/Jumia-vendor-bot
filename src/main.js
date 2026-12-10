@@ -171,12 +171,13 @@ async function deliverTelegramReplies() {
         if(row.body._menu&&row.body._menuAccess!==telegramPanels.access(row.tenant)){console.error('Telegram menu reply discarded: access snapshot changed',row.id,'chat:',row.tenant);store.replyDone(row.id);return;}
         if (!store.orderReplyAuthorized(row.id, row.body.chat_id)) { console.error('Telegram reply cancelled by recipient authorization',row.id,'chat:',row.tenant);store.cancelOrderReply(row.id); sellerTools.billing.releaseIfTerminal('telegram:'+row.id); return; }
         const billing=sellerTools.billing.begin('telegram:'+row.id);if(!billing.allowed){console.error('Telegram reply parked by billing gate',row.id,'chat:',row.tenant);return;}
+        let method='sendMessage';
         try {
           const {_menu:menuKey,_menuAccess:menuAccess,...payload}=row.body;
           let body={...payload},result;
           const prior=store.get('telegramMenu:'+row.tenant),replacements=prior?.at>Date.now()-86400000?{...prior.replacements}:{};
           if(menuKey&&Number.isInteger(prior?.screens?.[menuKey]))body.message_id=prior.screens[menuKey];
-          let method=Number.isInteger(body.message_id)?'editMessageText':'sendMessage';
+          method=Number.isInteger(body.message_id)?'editMessageText':'sendMessage';
           const originalId=body.message_id;
           for(let n=0;n<20&&replacements[body.message_id];n++)body.message_id=replacements[body.message_id];
           try {result=await telegram(method,body);console.log('Telegram reply accepted by API:',row.id,'method:',method,'message_id:',result?.message_id||'n/a');}
