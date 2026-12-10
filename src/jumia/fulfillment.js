@@ -6,7 +6,7 @@ const itemId = item => item.order_item_id || item.id;
 
 export async function fetchEligibleHubs(vendorId, orderId) {
   const items = await getOrderItems(vendorId, orderId);
-  const pendingItems = items.filter(item => itemStatus(item) === 'PENDING');
+  const pendingItems = items.filter(item => itemStatus(item) === 'PENDING' && (String(item.shipmentType || '').toLowerCase() === 'dropshipping' || item.isFulfilledByJumia === true));
   if (!pendingItems.length) return { dropshipping: false, options: [], error: 'No PENDING items found' };
   const orderItemIds = pendingItems.map(itemId).filter(Boolean);
   const providers = await getShipmentProviders(vendorId, orderItemIds);
@@ -21,7 +21,7 @@ export async function fulfillOrder(vendorId, orderId, preferredHubId = null, tra
   if (!vendor) return { ok: false, stage: 'vendor', reason: 'Vendor account not found' };
   try {
     const items = await getOrderItems(vendorId, orderId);
-    const pendingItems = items.filter(item => itemStatus(item) === 'PENDING');
+    const pendingItems = items.filter(item => itemStatus(item) === 'PENDING' && (String(item.shipmentType || '').toLowerCase() === 'dropshipping' || item.isFulfilledByJumia === true));
     if (!pendingItems.length) return { ok: false, stage: 'items', reason: 'No PENDING items remain on this order' };
     const orderItemIds = pendingItems.map(itemId).filter(Boolean);
     if (!orderItemIds.length) return { ok: false, stage: 'items', reason: 'Jumia did not return order item IDs' };
@@ -34,16 +34,18 @@ export async function fulfillOrder(vendorId, orderId, preferredHubId = null, tra
     if (selected.trackingCodeRequired && !trackingCode) return { ok: false, stage: 'tracking', reason: 'Tracking code is required for hub: ' + selected.name };
 
     const packResult = await packItems(vendorId, orderItemIds, selected.id, 'DROPOFF', trackingCode);
-    const packErrors = packResult?.error?.orderItems || packResult?.errors || [];
-    if (packErrors.length) return { ok: false, stage: 'pack', reason: packErrors.map(entry => entry.response?.message || entry.message || 'An item could not be packed').join('; ') };
+    const packErrors = packResult?.error?.packages || packResult?.error?.orderItems || packResult?.errors || [];
+    if (packErrors.length) return { ok: false, stage: 'pack', reason: packErrors.map(entry => entry.response?.message || entry.error || entry.message || 'An item could not be packed').join('; ') };
 
-    await markReadyToShip(vendorId, orderItemIds);
+    const readyResult = await markReadyToShip(vendorId, orderItemIds);
+    const readyErrors = readyResult?.error?.orderItems || readyResult?.error?.packages || readyResult?.errors || [];
+    if (readyErrors.length) return { ok: false, stage: 'ready_to_ship', reason: readyErrors.map(entry => entry.response?.message || entry.message || 'An item could not be marked Ready to Ship').join('; ') };
     let label = null;
     try {
       const labelResult = await printLabels(vendorId, orderItemIds);
-      const labels = labelResult?.labels || labelResult?.data?.labels || labelResult?.data || [];
+      const labels = labelResult?.success?.labels || labelResult?.labels || labelResult?.data?.labels || labelResult?.data || [];
       const first = Array.isArray(labels) ? labels[0] : null;
-      const content = first?.labelContent || first?.label_content || first?.content;
+      const content = first?.label || first?.labelContent || first?.label_content || first?.content;
       if (content) label = { base64: content, trackingNo: first.trackingNo || first.trackingNumber || first.tracking_no || trackingCode || null };
     } catch (error) {
       console.warn('[fulfillment] Label generation failed after Ready to Ship:', error.message);
