@@ -61,6 +61,20 @@ async function pollOnce() {
           } else {
             await sendTelegramAlert(vendor.id, '✅ Order #' + order.number + ' is Ready to Ship. Jumia did not return a printable label.');
           }
+        } else if (result.stage === 'providers' && result.reason.includes('default hub is not eligible')) {
+          // Shipment providers vary by order. Clear a stale default and ask the
+          // seller to select one that Jumia currently allows for this order.
+          db.prepare('UPDATE vendors SET preferred_hub_id = NULL WHERE id = ?').run(vendor.id);
+          try {
+            const hubs = await fetchEligibleHubs(vendor.id, orderId);
+            if (hubs.options.length) {
+              await sendTelegramHubOptions(vendor.id, orderId, hubs.options);
+            } else {
+              await sendTelegramAlert(vendor.id, '⚠️ The saved hub is not eligible for order #' + order.number + ', and Jumia returned no alternative hubs. The order remains pending.');
+            }
+          } catch (hubError) {
+            await sendTelegramAlert(vendor.id, '⚠️ The saved hub is not eligible for order #' + order.number + ': ' + hubError.message);
+          }
         } else {
           await sendTelegramAlert(vendor.id, '⚠️ Auto-fulfilment paused for order #' + order.number + ' at ' + result.stage + ': ' + result.reason + '. The bot has not marked it complete.');
           await alertAdmin('Vendor ' + vendor.business_name + ' auto-fulfilment issue for order ' + order.number + ': ' + result.reason);
