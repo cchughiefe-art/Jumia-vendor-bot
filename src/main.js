@@ -164,11 +164,12 @@ async function deliverTelegramReplies() {
   try {
     for(let pass=0;pass<20;pass++) {
       const due=store.pendingReplies();if(!due.length)break;
+      console.log('Telegram reply queue batch:',due.length,'ids:',due.map(row=>row.id).join(','));
       const refreshDashboardChats = new Set();
       await Promise.allSettled(due.map(row=>telegramReplyWorkers.submit(row.tenant,async()=>{
-        if(row.body._menu&&row.body._menuAccess!==telegramPanels.access(row.tenant)){store.replyDone(row.id);return;}
-        if (!store.orderReplyAuthorized(row.id, row.body.chat_id)) { store.cancelOrderReply(row.id); sellerTools.billing.releaseIfTerminal('telegram:'+row.id); return; }
-        const billing=sellerTools.billing.begin('telegram:'+row.id);if(!billing.allowed)return;
+        if(row.body._menu&&row.body._menuAccess!==telegramPanels.access(row.tenant)){console.error('Telegram menu reply discarded: access snapshot changed',row.id,'chat:',row.tenant);store.replyDone(row.id);return;}
+        if (!store.orderReplyAuthorized(row.id, row.body.chat_id)) { console.error('Telegram reply cancelled by recipient authorization',row.id,'chat:',row.tenant);store.cancelOrderReply(row.id); sellerTools.billing.releaseIfTerminal('telegram:'+row.id); return; }
+        const billing=sellerTools.billing.begin('telegram:'+row.id);if(!billing.allowed){console.error('Telegram reply parked by billing gate',row.id,'chat:',row.tenant);return;}
         try {
           const {_menu:menuKey,_menuAccess:menuAccess,...payload}=row.body;
           let body={...payload},result;
@@ -177,7 +178,7 @@ async function deliverTelegramReplies() {
           let method=Number.isInteger(body.message_id)?'editMessageText':'sendMessage';
           const originalId=body.message_id;
           for(let n=0;n<20&&replacements[body.message_id];n++)body.message_id=replacements[body.message_id];
-          try {result=await telegram(method,body);}
+          try {result=await telegram(method,body);console.log('Telegram reply accepted by API:',row.id,'method:',method,'message_id:',result?.message_id||'n/a');}
           catch(error) {
             if(method!=='editMessageText'||!error.editUnavailable)throw error;
             const missingId=body.message_id;
@@ -204,7 +205,7 @@ async function deliverTelegramReplies() {
             else console.log('Telegram order-status update accepted');
           }
         }
-        catch(error){store.replyFailed(row.id,error.status,error.telegramCode||failureCode(error));sellerTools.billing.releaseIfTerminal('telegram:'+row.id);operations.fail('telegramDelivery',error);}
+        catch(error){console.error('Telegram reply delivery failed:',row.id,'chat:',row.tenant,'method:',method,'code:',error.telegramCode||failureCode(error),'message:',String(error?.message||'').slice(0,160));store.replyFailed(row.id,error.status,error.telegramCode||failureCode(error));sellerTools.billing.releaseIfTerminal('telegram:'+row.id);operations.fail('telegramDelivery',error);}
       })));
       // Debounce dashboard refreshes: every order alert restarts the 30-second
       // quiet period, so bursts produce one fresh dashboard after the last alert.
@@ -230,6 +231,7 @@ async function telegramReply(chat, text, buttons) {
     if(menuKey)store.set('telegramMenu:'+String(chat),{...current,pending:Object.fromEntries(Object.entries({...current.pending,[menuKey]:id}).slice(-20))});
     return id;
   });
+  console.log('Telegram reply queued:',id,'chat:',String(chat),'text:',String(text).slice(0,70));
   await deliverTelegramReplies();
   const latest=store.get('telegramMenu:'+String(chat));
   if(context?.user===String(chat)&&latest?.replyId===id)context.messageId=latest.messageId;
