@@ -912,6 +912,12 @@ export class SellerTools {
     const now = Date.now(); if (now < this.nextCheck) return;
     this.nextCheck = now + 60000;
     await this.checkFeeds();
+    for (const vendor of this.growth.dueFollowups(now)) {
+      try {
+        await this.reply(vendor, 'Need a hand connecting your Jumia shop? Your setup is still waiting. Connect your shop to start receiving order alerts, or try the sample demo first.', [row('🔗 Connect my Jumia shop', 'connect'), row('👀 Try the demo', 'demo'), home]);
+        this.growth.markFollowup(vendor, now);
+      } catch (error) { console.error('Vendor onboarding follow-up failed', error?.message || 'delivery error'); }
+    }
     for (const [id, flow] of this.flows) if (flow.expires <= now) this.flows.delete(id);
     const keys = this.store.db.prepare("SELECT k FROM kv WHERE k LIKE 'sellerSchedule:%' OR k LIKE 'supportNotice:%' OR k LIKE 'labelSheet:%' OR k LIKE 'staffInvite:%' OR k LIKE 'serviceNotice:%'").all();
     for (const { k } of keys) {
