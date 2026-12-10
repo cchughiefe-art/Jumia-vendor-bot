@@ -173,10 +173,10 @@ export class SellerTools {
   async reconcile(user,chat,id) {
     const row=this.store.db.prepare('SELECT * FROM write_operations WHERE id=?').get(id);
     if(!row)throw Error('Operation not found.');
-    const event=JSON.parse(this.store.unseal(row.body)),platform=user===this.owner&&!event.account,shop=platform?{id:event.shopId,name:'Platform integration'}:(await this.shops(user)).find(s=>s.id===event.shopId&&s.owner===user);
-    if(!shop)throw Error('This operation is not available to your account.');
-    const api=platform?this.ownerApi:this.getApi(shop),product=event.payload?.products?.[0];
-    if(event.result?.feedId){const result=await api.feedStatus(event.result.feedId);return this.reply(chat,shop.name+'\nJumia feed: '+result.status,[this.choice(user,'resolveOperation',{id},'Mark operation reviewed'),home]);}
+    const event=JSON.parse(this.store.unseal(row.body)),platform=user===this.owner;
+    const shop=platform?(await this.shops(user)).find(s=>s.id===event.shopId):(await this.shops(user)).find(s=>s.id===event.shopId&&s.owner===user);
+    if(!shop)throw new Error('This operation is not available to your account.');
+    const api=platform?this.getApi(shop,user):this.getApi(shop),product=event.payload?.products?.[0];
     if(product?.sellerSku) {
       const current=await api.variation(product.sellerSku);
       const stock=await this.stock({id:current.variation.id,sku:product.sellerSku},api);
@@ -541,9 +541,11 @@ export class SellerTools {
       '\nAutomatic fulfilment: '+(auto?.enabled?'enabled':'off')+
       '\nStaff ('+Object.keys(shop.staff||{}).length+'):\n'+staff+
       '\n\nAdmin inspection only. Credentials and private message contents are never displayed.',
-      [row('🛒 Open shop operations','adminOpenShop:'+shop.id),row('👤 Vendor onboarding','vendors:user:'+vendor+':all:0')],
-       [row('🔄 Refresh shop','adminShop:'+shop.id),row('⬅️ Shop directory','adminShops:0')],
-       row('🔐 Admin station','admin')]);
+      [
+        [...row('🛒 Open shop operations','adminOpenShop:'+shop.id),...row('👤 Vendor onboarding','vendors:user:'+vendor+':all:0')],
+        [...row('🔄 Refresh shop','adminShop:'+shop.id),...row('⬅️ Shop directory','adminShops:0')],
+        row('🔐 Admin station','admin')
+      ]);
   }
   async demo(chat, step = 'home') {
     const text = { home: 'Demo shop\nSample data for a prospective seller. Choose a task to try.',
@@ -563,7 +565,7 @@ export class SellerTools {
     const toolAction = action.startsWith('tools:');
     const adminCommand = /^\/(plan_set|default_plan|grant_plan|reply_ticket|close_ticket|billing_bank)(?:\s|$)/.test(input);
     const adminOperations = new Set([
-      'admin','adminShops','adminShop','billingAdmin','billingReceipts','billingReview','billingVerify',
+      'admin','adminShops','adminShop','adminOpenShop','billingAdmin','billingReceipts','billingReview','billingVerify',
       'billingReject','billingRejectConfirm','billingApprove','billingGifts','billingGiftFor','billingGiftConfirm',
       'billingBank','billingEnable','billingEnableConfirm','vendors'
     ]);
@@ -712,9 +714,9 @@ export class SellerTools {
         } else if (operation === 'resolveOperation') {
           const record=this.store.db.prepare('SELECT body FROM write_operations WHERE id=?').get(value.id);
           const event=record&&JSON.parse(this.store.unseal(record.body));
-          if(!event||(!(user===this.owner&&!event.account)&&(await this.shops(user)).every(shop=>shop.id!==event.shopId||shop.owner!==user)))throw Error('Operation not available.');
-          this.store.endWrite(value.id,'reviewed',{resolution:'Seller reviewed remote state'});this.record(user,event.shopId,'Unconfirmed operation reviewed',value.id);
-          await this.reply(chat,'Marked reviewed. No Jumia request was repeated.',[home]);
+          const accessible=event&&(user===this.owner||(await this.shops(user)).some(shop=>shop.id===event.shopId&&shop.owner===user));
+          if(!accessible)throw Error('Operation not available.');
+          this.store.endWrite(value.id,'reviewed',{resolution:user===this.owner?'Platform administrator reviewed remote state':'Seller reviewed remote state'});this.record(user,event.shopId,'Unconfirmed operation reviewed',value.id);
         } else if (operation.startsWith('catalog')) { await this.catalog.select(user, chat, operation, value);
         } else if (operation === 'clearDropoff') {
           const shop = (await this.shops(user)).find(shop => shop.id === value && shop.owner === user);
