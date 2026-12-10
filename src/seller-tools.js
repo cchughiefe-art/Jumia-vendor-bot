@@ -47,7 +47,8 @@ export class SellerTools {
     return id;
   }
   getLink(id) {
-    const entry = this.links.get(id) || this.store.get('sellerToolLink:' + id);
+    // The database is authoritative so an expired/revoked persisted action cannot be shadowed by a stale memory copy.
+    const entry = this.store.get('sellerToolLink:' + id) || this.links.get(id);
     if (entry && entry.expires > Date.now()) {
       this.links.set(id, entry);
       return entry;
