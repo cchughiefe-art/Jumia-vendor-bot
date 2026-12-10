@@ -33,31 +33,32 @@ function networkFailureCode(error) {
 
 function digits(name, required = false) { const v = process.env[name] || ''; if ((required && !v) || (v && !/^\d{8,16}$/.test(v))) throw new Error(`${name} must contain international digits without +`); return v; }
 function number(name, fallback, min, max) { const n = Number(process.env[name] || fallback); if (!Number.isInteger(n) || n < min || n > max) throw new Error(`Invalid ${name}`); return n; }
+let importedOwnerCredential;
+let legacyImportError;
 const c = {
   ownerPhone: digits('OWNER_PHONE'), ownerLid: digits('OWNER_LID'), pairingPhone: digits('PAIRING_PHONE'),
-  clientId: process.env.JUMIA_CLIENT_ID, clientSecret: process.env.JUMIA_CLIENT_SECRET,
-  refreshToken: process.env.JUMIA_REFRESH_TOKEN, country: process.env.JUMIA_COUNTRY || 'NG',
+  get clientId() { return process.env.JUMIA_CLIENT_ID || importedOwnerCredential?.clientId; },
+  clientSecret: process.env.JUMIA_CLIENT_SECRET,
+  get refreshToken() { return process.env.JUMIA_REFRESH_TOKEN || importedOwnerCredential?.refreshToken; },
+  country: process.env.JUMIA_COUNTRY || 'NG',
   businessClient: process.env.JUMIA_BUSINESS_CLIENT || 'jumia-ng', shopId: process.env.JUMIA_SHOP_ID || '',
   orderTimeZone: process.env.JUMIA_ORDER_TIMEZONE,
   pollSeconds: number('POLL_SECONDS', 30, 15, 3600), lookbackDays: number('ORDER_LOOKBACK_DAYS', 7, 1, 89),
   autoFulfillmentWorkers: number('AUTO_FULFILLMENT_WORKERS', 4, 1, 8),
   allowPrice: process.env.ALLOW_PRICE_WRITES === 'true', allowActivation: process.env.ALLOW_ACTIVATION === 'true'
 };
-if (!/^[A-Z]{2}$/.test(c.country) || !/^jumia-[a-z]{2}$/.test(c.businessClient)) throw new Error('Invalid country/business-client configuration');
 const store = new Store(resolve(process.env.DATA_DIR || './data'), process.env.DATA_KEY || '');
 if (!store.acquire()) throw new Error('Another bot instance holds this database lease. Use one process only.');
-const legacyImport = await importLegacyVendors({
+const legacyImportPromise = importLegacyVendors({
   store,
   path: resolve(process.env.LEGACY_DB_PATH || './jumia-saas.db'),
-  keyHex: process.env.CREDENTIAL_ENCRYPTION_KEY,
-  signal: c.signal
-});
-if (!c.clientId && legacyImport.ownerCredential) {
-  c.clientId = legacyImport.ownerCredential.clientId;
-  c.refreshToken = legacyImport.ownerCredential.refreshToken;
-  if (!process.env.JUMIA_COUNTRY) c.country = legacyImport.ownerCredential.country;
-}
-if (!c.clientId) throw new Error('Set JUMIA_CLIENT_ID/JUMIA_REFRESH_TOKEN or provide the legacy jumia-saas.db and CREDENTIAL_ENCRYPTION_KEY.');
+  keyHex: process.env.CREDENTIAL_ENCRYPTION_KEY
+}).then(result => {
+  importedOwnerCredential = result.ownerCredential;
+  if (!process.env.JUMIA_COUNTRY && importedOwnerCredential) c.country = importedOwnerCredential.country;
+  if (!process.env.JUMIA_BUSINESS_CLIENT) c.businessClient = 'jumia-' + c.country.toLowerCase();
+  return result;
+}).catch(error => { legacyImportError = error; return null; });
 
 const operations = new Operations(store);
 const api = new Jumia(c, store);
@@ -1920,6 +1921,10 @@ async function shutdown(code = 0) {
   store.release(); store.close(); process.exit(code);
 }
 process.on('SIGINT', () => shutdown()); process.on('SIGTERM', () => shutdown());
+await legacyImportPromise;
+if (legacyImportError) throw legacyImportError;
+if (!c.clientId) throw new Error('Set JUMIA_CLIENT_ID/JUMIA_REFRESH_TOKEN or provide the legacy jumia-saas.db and CREDENTIAL_ENCRYPTION_KEY.');
+if (!/^[A-Z]{2}$/.test(c.country) || !/^jumia-[a-z]{2}$/.test(c.businessClient)) throw new Error('Invalid country/business-client configuration');
 const telegramTask = telegramEnabled ? pollTelegram() : Promise.resolve();
 if (c.ownerPhone || c.pairingPhone) await wa.connect();
 else console.log('WhatsApp is not configured; Telegram is the active delivery channel.');
