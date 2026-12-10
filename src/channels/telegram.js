@@ -229,11 +229,15 @@ async function handleCallbackQuery(ctx) {
       let options = [];
       let checkedOrderCount = 0;
       let checkedItemIds = [];
+      let checkedOrderDiagnostics = [];
 
       // Check recent pending orders until one returns eligible shipment providers.
       for (const order of pendingOrders) {
         checkedOrderCount++;
         const items = await getOrderItems(vendor.id, order.id);
+        const statuses = [...new Set(items.map(item =>
+          String(item.status || item.orderItemStatus || item.order_item_status || 'NO_STATUS').toUpperCase().replace(/[ -]/g, '_')
+        ))];
         const ids = items
           .filter(item => {
             const status = String(item.status || item.orderItemStatus || item.order_item_status || 'PENDING').toUpperCase().replace(/[ -]/g, '_');
@@ -241,6 +245,7 @@ async function handleCallbackQuery(ctx) {
           })
           .map(item => item.id || item.order_item_id || item.orderItemId)
           .filter(Boolean);
+        checkedOrderDiagnostics.push(String(order.id) + ': ' + items.length + ' items; statuses=' + (statuses.join(',') || 'none') + '; pending IDs=' + ids.length);
         checkedItemIds.push(...ids);
         if (!ids.length) continue;
 
