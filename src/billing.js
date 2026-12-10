@@ -45,6 +45,24 @@ export class Billing {
     const used=Math.max(0,w.used-(a.bonus?.used||0)),remaining=Math.max(0,granted-used),held=Math.min(Math.max(0,w.held-(a.bonus?.held||0)),remaining);
     return {granted,available:Math.min(w.available,Math.max(0,remaining-held)),held,used:Math.min(granted,used),eligible:Boolean(a.trialEligible)};
   }
+  createFreePilotInvite(actor){
+    if(actor!==this.owner)throw Error('Only the bot owner can invite a free pilot vendor.');
+    const token=randomBytes(16).toString('hex'),key='freePilotInvite:'+hash(token),expires=this.now()+7*86400000;
+    this.store.set(key,{createdBy:actor,createdAt:this.now(),expires});
+    this.store.audit({at:this.now(),user:actor,action:'Free pilot invitation created',expires});
+    return {token,expires};
+  }
+  claimFreePilotInvite(user,token){
+    if(!person(user)||user===this.owner||!/^[a-f0-9]{32}$/.test(token||''))throw Error('This free pilot invitation is invalid.');
+    return this.store.transaction(()=>{
+      const key='freePilotInvite:'+hash(token),invite=this.store.get(key);
+      if(!invite||invite.expires<=this.now()||invite.claimedBy)throw Error('This free pilot invitation has expired or has already been used. Ask the bot owner for a new invitation.');
+      this.grantFreePilot(this.owner,user);
+      this.store.set(key,{...invite,claimedBy:user,claimedAt:this.now()});
+      this.store.audit({at:this.now(),user:this.owner,action:'Free pilot invitation redeemed',seller:user});
+      return true;
+    });
+  }
   grantFreePilot(actor,user){
     if(actor!==this.owner)throw Error('Only the bot owner can grant free pilot access.');
     if(!person(user)||user===this.owner)throw Error('Choose a vendor account.');
@@ -53,6 +71,19 @@ export class Billing {
     this.store.set('billingAccount:'+user,{...account,mode:'free',freePilot:true,freeGrantedBy:actor,freeGrantedAt:this.now()});
     this.store.audit({at:this.now(),user:actor,action:'Free pilot access granted',seller:user});
     this.wake(user);
+  }
+  revokeFreePilot(actor,user){
+    if(actor!==this.owner)throw Error('Only the bot owner can revoke free pilot access.');
+    if(!person(user)||user===this.owner)throw Error('Choose a vendor account.');
+    const account=this.account(user);
+    if(!account.freePilot||account.mode!=='free')throw Error('This vendor does not have a revocable free pilot grant.');
+    if(this.balance(user).held)throw Error('Wait for pending order reservations to finish before revoking free access.');
+    const next={...account,mode:'credits',freePilot:false,freeRevokedBy:actor,freeRevokedAt:this.now(),trialEligible:false};
+    delete next.freeGrantedBy;delete next.freeGrantedAt;
+    this.store.set('billingAccount:'+user,next);
+    this.store.audit({at:this.now(),user:actor,action:'Free pilot access revoked',seller:user});
+    this.wake(user);
+    return this.balance(user);
   }
   giftTarget(actor,user){
     if(actor!==this.owner)throw Error('Only the bot owner can grant free credits.');
