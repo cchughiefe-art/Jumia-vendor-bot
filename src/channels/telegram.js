@@ -372,10 +372,10 @@ export async function sendTelegramHubOptions(vendorId, orderId, options) {
   if (!vendor?.telegram_chat_id) return false;
   const keyboard = new InlineKeyboard();
   options.forEach((hub, index) => keyboard.text(hub.name.slice(0, 55), 'choose_hub_' + index).row());
+  db.prepare('UPDATE vendors SET pending_hub_options = ?, pending_hub_order_ids = ? WHERE id = ?')
+    .run(JSON.stringify(options), JSON.stringify([orderId]), vendorId);
   try {
     await bot.api.sendMessage(vendor.telegram_chat_id, '📦 Choose a default shipment hub for pending order #' + orderId + ':', { reply_markup: keyboard });
-    db.prepare('UPDATE vendors SET pending_hub_options = ?, pending_hub_order_ids = ? WHERE id = ?')
-      .run(JSON.stringify(options), JSON.stringify([orderId]), vendorId);
     return true;
   } catch (error) {
     console.error('[telegram] Hub options could not be sent:', error.message);
