@@ -1923,7 +1923,7 @@ async function shutdown(code = 0) {
 process.on('SIGINT', () => shutdown()); process.on('SIGTERM', () => shutdown());
 await legacyImportPromise;
 if (legacyImportError) throw legacyImportError;
-if (!c.clientId) throw new Error('Set JUMIA_CLIENT_ID/JUMIA_REFRESH_TOKEN or provide the legacy jumia-saas.db and CREDENTIAL_ENCRYPTION_KEY.');
+if (!c.clientId || !c.refreshToken) throw new Error('Set JUMIA_CLIENT_ID/JUMIA_REFRESH_TOKEN or provide the legacy jumia-saas.db and CREDENTIAL_ENCRYPTION_KEY.');
 if (!/^[A-Z]{2}$/.test(c.country) || !/^jumia-[a-z]{2}$/.test(c.businessClient)) throw new Error('Invalid country/business-client configuration');
 const telegramTask = telegramEnabled ? pollTelegram() : Promise.resolve();
 if (c.ownerPhone || c.pairingPhone) await wa.connect();
