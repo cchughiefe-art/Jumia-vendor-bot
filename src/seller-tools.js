@@ -625,7 +625,7 @@ export class SellerTools {
     if((action&&!action.startsWith('tools:catalog'))||['/start','/menu','/cancel','/tools'].includes(input))this.catalog.cancelLookup(user);
     const join = input.match(/^\/(?:join\s+|start\s+invite_)([a-f0-9]{24})$/);
     const toolAction = action.startsWith('tools:');
-    const adminCommand = /^\/(plan_set|default_plan|grant_plan|reply_ticket|close_ticket|billing_bank)(?:\s|$)/.test(input);
+    const adminCommand = /^\/(plan_set|default_plan|grant_plan|reply_ticket|close_ticket|billing_bank|growth_referral|growth_referral_off)(?:\s|$)/.test(input);
     const adminOperations = new Set([
       'admin','adminShops','adminShop','adminOpenShop','adminGrowth','growthReward','billingAdmin','billingReceipts','billingReview','billingVerify',
       'billingReject','billingRejectConfirm','billingApprove','billingGifts','billingGiftFor','billingGiftConfirm',
@@ -637,7 +637,7 @@ export class SellerTools {
       await this.reply(chat, '⛔ Only the bot owner can use this control.', [home]);
       return true;
     }
-    const command = input.match(/^\/(labels|digest|remind|plan_set|default_plan|grant_plan|reply_ticket|close_ticket|billing|billing_bank)(?:\s+(.*))?$/s);
+    const command = input.match(/^\/(labels|digest|remind|plan_set|default_plan|grant_plan|reply_ticket|close_ticket|billing|billing_bank|growth_referral|growth_referral_off)(?:\s+(.*))?$/s);
     if (action && !toolAction) this.flows.delete(user);
     if(action||input.startsWith('/'))this.store.remove('billingReceiptFlow:'+user);
     if(!action&&!input.startsWith('/')&&!this.flows.has(user)){
@@ -778,7 +778,7 @@ export class SellerTools {
         this.record(user,shop.id,enabled?'Platform admin resumed automatic fulfilment':'Platform admin paused automatic fulfilment');
         await this.adminShop(user,chat,shop.id);
       }
-      else if (operation === 'growthReward') {\n          const invite=(this.store.get('growthReferrals')||{})[value.code];\n          if(!invite||invite.disabled||invite.rewardsPending<1)throw Error('No approved referral reward is pending.');\n          this.billing.grantGift(user,invite.vendor,5,randomUUID());\n          const referrals=this.store.get('growthReferrals')||{};referrals[value.code].rewardsPending--;this.store.set('growthReferrals',referrals);\n          this.record(user,null,'Approved vendor referral reward',invite.vendor+' · 5 credits');\n          await this.adminGrowth(user,chat);\n        }\n        else if (operation === 'demo') await this.demo(chat, key);
+      else if (operation === 'demo') await this.demo(chat, key);
       else {
         const link = this.links.get(key);
         if (!link || link.user !== user || link.kind !== operation || link.expires <= Date.now()) throw new Error('This button expired. Open Seller tools again.');
@@ -794,6 +794,15 @@ export class SellerTools {
           this.links.delete(key);
           this.record(user, undefined, 'Failed alert manually queued for retry', value.id);
           await this.reply(chat, 'Retry queued. The normal delivery worker will attempt this alert and update its delivery history.', [home]);
+        } else if (operation === 'growthReward') {
+          const invite=(this.store.get('growthReferrals')||{})[value.code];
+          if(!invite||invite.disabled||invite.rewardsPending<1)throw Error('No referral reward is pending.');
+          if(this.billing.account(invite.vendor).mode==='free')throw Error('This vendor already has free access; no order-credit reward is needed.');
+          this.billing.grantGift(user,invite.vendor,5,randomUUID());
+          const referrals=this.store.get('growthReferrals')||{};referrals[value.code].rewardsPending--;this.store.set('growthReferrals',referrals);
+          this.links.delete(key);
+          this.record(user,undefined,'Approved vendor referral reward',invite.vendor+' · 5 credits');
+          await this.adminGrowth(user,chat);
         } else if (operation === 'resolveOperation') {
           const record=this.store.db.prepare('SELECT body FROM write_operations WHERE id=?').get(value.id);
           const event=record&&JSON.parse(this.store.unseal(record.body));
@@ -827,7 +836,9 @@ export class SellerTools {
     return true;
   }
   async command(user, chat, name, argument) {
-    if (name === 'growth_referral') {\n      const result=this.growth.referral(user,argument.trim());\n      return this.reply(chat,'Vendor referral link for '+argument.trim()+'\\n'+result.url+'\\nA reward becomes eligible only after a new vendor connects a Jumia shop.',[row('Vendor growth dashboard','adminGrowth'),home]);\n    }\n    if (name === 'growth_referral_off') {\n      this.growth.disableReferral(user,argument.trim());\n      return this.reply(chat,'Referral link disabled. Existing attribution and recorded referrals remain unchanged.',[row('Vendor growth dashboard','adminGrowth'),home]);\n    }\n    if (name === 'digest' || name === 'remind') {
+    if (name === 'growth_referral') {
+      const result=this.growth.referral(user,argument.trim());\n      return this.reply(chat,'Vendor referral link for '+argument.trim()+'\\n'+result.url+'\\nA reward becomes eligible only after a new vendor connects a Jumia shop.',[row('Vendor growth dashboard','adminGrowth'),home]);\n    }\n    if (name === 'growth_referral_off') {
+      this.growth.disableReferral(user,argument.trim());\n      return this.reply(chat,'Referral link disabled. Existing attribution and recorded referrals remain unchanged.',[row('Vendor growth dashboard','adminGrowth'),home]);\n    }\n    if (name === 'digest' || name === 'remind') {
       if (name === 'digest' && argument !== 'off' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(argument)) throw new Error('Use /digest HH:MM or /digest off, in Lagos time.');
       if (name === 'remind' && argument !== 'off' && (!/^\d{1,2}$/.test(argument) || Number(argument) < 1 || Number(argument) > 72)) throw new Error('Use /remind 1–72 or /remind off.');
       const settings = this.store.get('sellerSchedule:' + user) || {};
