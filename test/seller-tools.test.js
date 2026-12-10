@@ -308,6 +308,7 @@ test('billing UI submits claims without credits and requires owner bank verifica
   await f.tools.handle(owner,owner,'',button(f,'Verify received'));
   await f.tools.handle(owner,owner,'500 ACTUAL-BANK-123456');assert.equal(b.balance(user).available,0);
   const confirm=button(f,'Confirm money received');
+  f.tools.links.clear(); // Billing confirmation must survive a process restart.
   await f.tools.handle(other,other,'',confirm);assert.equal(b.balance(user).available,0);
   await f.tools.handle(owner,owner,'',confirm);assert.equal(b.balance(user).available,30);
   await f.tools.handle(owner,owner,'',confirm);assert.equal(b.balance(user).available,30);
