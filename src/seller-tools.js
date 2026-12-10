@@ -840,7 +840,16 @@ export class SellerTools {
           this.store.remove('dropoff:' + value); await this.reply(chat, 'Saved centre cleared.', [home]);
         } else if (operation === 'product'||operation==='productPhoto') await this.product(user, chat, value,operation==='productPhoto');
         else if (operation === 'quantity') { this.flows.set(user, { kind: 'quantity', value, expires: Date.now() + 300000 }); await this.reply(chat, 'Send the new total stock for ' + value.label, [home]); }
-        else if (operation === 'stockConfirm') await this.stockConfirm(user, chat, value);
+        else if (operation === 'stockConfirm') {
+          if (value.used) await this.reply(chat, 'This confirmation was already used. Check the latest update.', [home]);
+          else {
+            // Persist the one-use guard before the remote write so duplicate callbacks or restarts cannot submit twice.
+            const consumed = { ...link, value: { ...value, used: true } };
+            this.store.set('sellerToolLink:' + key, consumed);
+            this.links.set(key, consumed);
+            await this.stockConfirm(user, chat, { ...value, used: false });
+          }
+        }
         else if (operation === 'invite') await this.invite(user, chat, value);
         else if (operation === 'removeStaff') await this.reply(chat, 'Remove staff ' + value.id + ' from this shop?', [this.choice(user, 'confirmStaffRemoval', value, 'Confirm removal'), home]);
         else if (operation === 'confirmStaffRemoval') { this.links.delete(key); await this.removeStaff(user, chat, value); }
