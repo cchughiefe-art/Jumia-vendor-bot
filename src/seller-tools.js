@@ -506,6 +506,7 @@ export class SellerTools {
         [...row('👥 Vendor onboarding','vendors:all:0'), ...row('🏪 Shop directory','adminShops:0')],
         [...row('💳 Billing administration','billingAdmin'), ...row('🎫 Support inbox','tickets')],
         [...row('🩺 Platform health','health'), ...row('⚠️ Operations review','review')],
+        row('📊 Platform summary','summary'),
         row('🔄 Refresh admin station','admin')
       ]);
   }
