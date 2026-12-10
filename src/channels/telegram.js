@@ -3,7 +3,7 @@ import { conversations, createConversation } from '@grammyjs/conversations';
 import db from '../db.js';
 import { config } from '../config.js';
 import { validateCredentials, storeVendorCredentials } from '../jumia/auth.js';
-import { cancelOrder, fetchOrdersByStatus, getOrderItems, jumiaFetch, getShipmentProviders } from '../jumia/orders.js';
+import { cancelOrder, fetchOrdersByStatus, getOrderItems, getOrderItemsRaw, jumiaFetch, getShipmentProviders } from '../jumia/orders.js';
 import { fetchEligibleHubs, fulfillOrder } from '../jumia/fulfillment.js';
 import crypto from 'node:crypto';
 
@@ -45,6 +45,29 @@ export async function initTelegram() {
       await ctx.reply(msg);
     } catch(e) {
       await ctx.reply(`Debug Error: ${e.message}`);
+    }
+  });
+
+  bot.command('debug_orderitems', async (ctx) => {
+    if (String(ctx.chat.id) !== String(config.admin.telegramChatId)) return;
+    const orderId = ctx.match?.trim();
+    if (!orderId) return ctx.reply('Usage: /debug_orderitems <order ID>');
+    const vendor = db.prepare('SELECT * FROM vendors LIMIT 1').get();
+    if (!vendor) return ctx.reply('No vendors found in DB.');
+    try {
+      const raw = await getOrderItemsRaw(vendor.id, orderId);
+      const items = await getOrderItems(vendor.id, orderId);
+      const summary = items.map(item => ({
+        id: item.id || item.order_item_id || item.orderItemId || null,
+        status: item.status || item.orderItemStatus || item.order_item_status || null,
+        keys: Object.keys(item || {})
+      }));
+      await ctx.reply('Raw Jumia order-items response:\n\`\`\`json\n' +
+        JSON.stringify(raw, null, 2).slice(0, 3500) +
+        '\n\`\`\`\nParsed items: ' + items.length +
+        '\nItem summary: ' + JSON.stringify(summary).slice(0, 1200));
+    } catch (e) {
+      await ctx.reply('Order-items debug error: ' + e.message);
     }
   });
 
@@ -212,8 +235,11 @@ async function handleCallbackQuery(ctx) {
         checkedOrderCount++;
         const items = await getOrderItems(vendor.id, order.id);
         const ids = items
-          .filter(item => String(item.status || item.orderItemStatus || 'PENDING').toUpperCase().replace(/[ -]/g, '_') === 'PENDING')
-          .map(item => item.order_item_id || item.orderItemId || item.id)
+          .filter(item => {
+            const status = String(item.status || item.orderItemStatus || item.order_item_status || 'PENDING').toUpperCase().replace(/[ -]/g, '_');
+            return status === 'PENDING';
+          })
+          .map(item => item.id || item.order_item_id || item.orderItemId)
           .filter(Boolean);
         checkedItemIds.push(...ids);
         if (!ids.length) continue;
