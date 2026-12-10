@@ -265,7 +265,8 @@ async function handleCallbackQuery(ctx) {
           '❌ Jumia returned no eligible hubs.\n\nOrders checked: ' + checkedOrderCount +
           '\nPending item IDs found: ' + checkedItemIds.length +
           '\nItem IDs: ' + diagnostic +
-          '\n\nSend /debug_hubs <one item ID> to inspect Jumia’s raw response.',
+          '\nOrder item diagnostics: ' + checkedOrderDiagnostics.join(' | ').slice(0, 900) +
+          '\n\nSend /debug_orderitems <order ID> to inspect the raw items response.',
           { reply_markup: new InlineKeyboard().text('⬅️ Back to Settings', 'settings') }
         );
       }
