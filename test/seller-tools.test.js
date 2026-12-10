@@ -497,9 +497,9 @@ test('staff management UI scopes buttons to owner, previews assignments and supp
 
 test('failed WhatsApp alerts can be retried by their vendor and monitored platform-wide by admin only', async t => {
   const f = fixture(t); f.connect(user);
-  const id = 'whatsapp:manual-retry-test';
-  f.store.queueNotification(id, shopId, { owner: user, jid: '2348000000000@s.whatsapp.net', text: 'Test alert', orderNumber: 'ORDER-1' });
-  f.store.db.prepare("UPDATE notifications SET state='dead',attempts=12,last_code='NETWORK_ERROR' WHERE id=?").run(id);
+  const noticeId = 'manual-retry-test', id = 'whatsapp:' + noticeId;
+  f.store.queueNotification(noticeId, shopId, { owner: user, jid: '2348000000000@s.whatsapp.net', text: 'Test alert', orderNumber: 'ORDER-1' });
+  f.store.db.prepare("UPDATE notifications SET state='dead',attempts=12,last_code='NETWORK_ERROR' WHERE id=?").run(noticeId);
   f.store.updateAlert(id, 'dead', 'NETWORK_ERROR');
 
   await f.tools.handle(user, user, '', 'tools:alertHistory');
@@ -520,9 +520,9 @@ test('failed WhatsApp alerts can be retried by their vendor and monitored platfo
 
 test('platform admin can retry a vendor alert but stale or foreign alerts cannot be retried', async t => {
   const f = fixture(t); f.connect(user);
-  const id = 'whatsapp:admin-retry-test';
-  f.store.queueNotification(id, shopId, { owner: user, jid: '2348000000000@s.whatsapp.net', text: 'Test alert', orderNumber: 'ORDER-2' });
-  f.store.db.prepare("UPDATE notifications SET state='dead' WHERE id=?").run(id);
+  const noticeId = 'admin-retry-test', id = 'whatsapp:' + noticeId;
+  f.store.queueNotification(noticeId, shopId, { owner: user, jid: '2348000000000@s.whatsapp.net', text: 'Test alert', orderNumber: 'ORDER-2' });
+  f.store.db.prepare("UPDATE notifications SET state='dead' WHERE id=?").run(noticeId);
   f.store.updateAlert(id, 'dead', 'NETWORK_ERROR');
   assert.equal(f.store.retryAlert(other, id, owner), false);
   assert.equal(f.store.retryAlert(owner, id, owner), true);
