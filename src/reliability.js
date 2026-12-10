@@ -7,7 +7,7 @@ export function serviceHealth({store,operations,supervisor,wa,monitor,telegramEn
   const stalled=Object.values(tasks).filter(t=>t.stalled).length;
   if(stalled)add('SERVICE_STALLED',stalled);
   const tg=operations.signals.get('telegram');
-  if(telegramEnabled&&(!tg?.lastSuccess||now-tg.lastSuccess>90000||tg.failures)&&!warm)add('TELEGRAM_POLL_UNHEALTHY');
+  if(telegramEnabled&&(!tg?.lastSuccess||now-tg.lastSuccess>90000)&&!warm)add('TELEGRAM_POLL_UNHEALTHY');
   if(!wa.online&&!warm)add('WHATSAPP_OFFLINE');
   if((!monitor.health.lastSuccess||now-Date.parse(monitor.health.lastSuccess)>Math.max(pollSeconds*4000,180000)||monitor.health.lastError)&&!warm)add('OWNER_SCAN_UNHEALTHY');
   const tenants=[];
