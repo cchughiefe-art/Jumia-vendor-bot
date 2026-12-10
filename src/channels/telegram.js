@@ -192,20 +192,58 @@ async function handleCallbackQuery(ctx) {
     return ctx.editMessageText(text, { parse_mode: 'Markdown', reply_markup: new InlineKeyboard().url('🟢 Open WhatsApp & Link', waLink).row().text('⬅️ Back to Settings', 'settings') });
   }
   if (data === 'change_hub') {
-    await ctx.editMessageText('Looking for your most recent PENDING order to fetch hubs...');
+    await ctx.editMessageText('Looking for your most recent PENDING order to fetch eligible hubs...');
     try {
       const pendingOrders = await fetchOrdersByStatus(vendor.id, 'pending');
-      if (!pendingOrders?.length) return ctx.editMessageText('❌ No pending orders found. Jumia only provides hubs for active orders. Please wait for a new order to arrive to change your hub.', { reply_markup: new InlineKeyboard().text('⬅️ Back to Settings', 'settings') });
-      const targetOrder = pendingOrders[0];
-      await ctx.editMessageText(`Fetching hubs for Order #${targetOrder.number}...`);
-      const hubResult = await fetchEligibleHubs(vendor.id, targetOrder.id);
-      const options = hubResult?.options || [];
-      if (!options.length) return ctx.editMessageText(hubResult?.error || 'No hubs eligible for this order.', { reply_markup: new InlineKeyboard().text('⬅️ Back to Settings', 'settings') });
-      const list = options.map((p, i) => `${i + 1}. ${p.name}`).join('\n');
-      await ctx.editMessageText(`📦 Choose your new default hub (based on Order #${targetOrder.number}):\n\n${list}\n\nReply with a number.`, { reply_markup: new InlineKeyboard().text('⬅️ Cancel', 'settings') });
-      db.prepare('UPDATE vendors SET pending_hub_options = ?, pending_hub_order_ids = ? WHERE id = ?').run(JSON.stringify(options), JSON.stringify([]), vendor.id);
+      if (!pendingOrders?.length) {
+        return ctx.editMessageText('❌ No pending orders found. Jumia only provides eligible hubs for active order items.', {
+          reply_markup: new InlineKeyboard().text('⬅️ Back to Settings', 'settings')
+        });
+      }
+
+      let targetOrder = null;
+      let orderItemIds = [];
+      let options = [];
+
+      // Check recent pending orders until one returns eligible shipment providers.
+      for (const order of pendingOrders) {
+        const items = await getOrderItems(vendor.id, order.id);
+        const ids = items
+          .filter(item => (item.status || 'PENDING').toUpperCase() === 'PENDING')
+          .map(item => item.order_item_id || item.id)
+          .filter(Boolean);
+        if (!ids.length) continue;
+
+        const providers = await getShipmentProviders(vendor.id, ids);
+        if (providers.length) {
+          targetOrder = order;
+          orderItemIds = ids;
+          options = providers;
+          break;
+        }
+      }
+
+      if (!options.length) {
+        return ctx.editMessageText('❌ No eligible hubs were returned for the pending order items. Try again when another active order arrives.', {
+          reply_markup: new InlineKeyboard().text('⬅️ Back to Settings', 'settings')
+        });
+      }
+
+      db.prepare('UPDATE vendors SET pending_hub_options = ?, pending_hub_order_ids = ? WHERE id = ?')
+        .run(JSON.stringify(options), JSON.stringify(orderItemIds), vendor.id);
+
+      const keyboard = new InlineKeyboard();
+      options.forEach((hub, index) => keyboard.text(hub.name.slice(0, 60), `choose_hub_${index}`).row());
+      keyboard.text('⬅️ Back to Settings', 'settings');
+
+      await ctx.editMessageText(
+        `📦 Choose your new default hub (based on Order #${targetOrder.number}):`,
+        { reply_markup: keyboard }
+      );
     } catch (e) {
-      await ctx.editMessageText(`❌ Failed to fetch hubs: ${e.message}`, { reply_markup: new InlineKeyboard().text('⬅️ Back to Settings', 'settings') });
+      await ctx.editMessageText(`❌ Failed to fetch hubs: ${e.message}`, {
+        reply_markup: new InlineKeyboard().text('⬅️ Back to Settings', 'settings')
+      });
     }
     return;
   }
