@@ -104,6 +104,22 @@ test('old orders and disabled workflows are excluded; observations never reset a
   f.auto.observe(f.shop,f.order,f.items());await f.auto.tick();assert.equal(count(f,'/orders/pack'),1);assert.equal(f.documents.length,1);
 });
 
+test('pending orders remain hub-eligible when Jumia omits shipmentType',async t=>{
+  const f=fixture(t);f.connect();
+  f.setItems([{...f.items()[0],shipmentType:undefined}]);
+  await f.auto.chooseHub(user,user,shopId);
+  assert.match(f.replies.at(-1).text,/Choose the default hub/);
+  assert.ok(f.replies.at(-1).buttons.flat().some(b=>b.text==='Alaba'));
+
+  const g=fixture(t);g.enable();
+  g.setItems([{...g.items()[0],shipmentType:undefined}]);
+  g.queued(false);await g.auto.tick();
+  assert.equal(g.job().phase,'done');
+  assert.equal(count(g,'/orders/pack'),1);
+  assert.equal(count(g,'/orders/ready-to-ship'),1);
+  assert.equal(g.documents.length,1);
+});
+
 test('details and every available image must be accepted before exact-hub packing, RTS and PDF delivery',async t=>{
   const f=fixture(t);f.enable();f.auto.observe(f.shop,f.order,f.items());await f.auto.tick();assert.equal(f.calls.length,0);
   f.auto.alertSent(shopId,f.order.id,jid,[{photo}]);await f.auto.tick();assert.equal(f.calls.length,0);
