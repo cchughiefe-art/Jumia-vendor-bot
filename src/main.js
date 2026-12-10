@@ -131,6 +131,22 @@ async function configureTelegramProfile() {
 }
 
 let deliveringReplies = false;
+const telegramDashboardTimers = new Map();
+function scheduleTelegramDashboard(chat) {
+  chat = String(chat);
+  const previous = telegramDashboardTimers.get(chat);
+  if (previous) clearTimeout(previous);
+  const timer = setTimeout(() => {
+    telegramDashboardTimers.delete(chat);
+    if (stopped || telegramStop.signal.aborted) return;
+    telegramReply(chat, homeText, startMenu).catch(error => {
+      operations.fail('telegramDelivery', error);
+      console.error('Telegram dashboard refresh failed', failureCode(error));
+    });
+  }, 30000);
+  timer.unref?.();
+  telegramDashboardTimers.set(chat, timer);
+}
 const navigation = new Navigation();
 const navigationContext = new AsyncLocalStorage();
 const telegramPanels=new TelegramPanels({access:user=>createHash('sha256').update(JSON.stringify([
@@ -187,11 +203,9 @@ async function deliverTelegramReplies() {
         }
         catch(error){store.replyFailed(row.id,error.status);sellerTools.billing.releaseIfTerminal('telegram:'+row.id);operations.fail('telegramDelivery',error);}
       })));
-      // Put a fresh dashboard after delivered order notifications so it remains
-      // at the bottom of the chat. Telegram cannot move an existing message.
-      for (const chat of refreshDashboardChats) {
-        await telegramReply(chat, homeText, startMenu);
-      }
+      // Debounce dashboard refreshes: every order alert restarts the 30-second
+      // quiet period, so bursts produce one fresh dashboard after the last alert.
+      for (const chat of refreshDashboardChats) scheduleTelegramDashboard(chat);
     }
   } finally {deliveringReplies=false;}
 }
