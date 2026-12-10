@@ -254,7 +254,7 @@ export class SellerTools {
     if (showPhoto&&value.photo) await this.telegram('sendPhoto', { chat_id: chat, photo: value.photo, caption: value.label.slice(0, 700) }).catch(() => {});
     return this.reply(chat, shop.name + '\n' + value.label + '\nCurrent stock ' + (current ?? 'unavailable'), [
       ...(value.photo?[this.choice(user,'productPhoto',value,'🖼 Product photo')]:[]),
-      ...(shop.owner === user ? [this.choice(user, 'quantity', value, 'Change stock'),
+      ...(shop.owner === user || user===this.owner ? [this.choice(user, 'quantity', value, 'Change stock'),
         this.choice(user,'catalogEdit',{...value,field:'name'},'Edit product name'),
         this.choice(user,'catalogEdit',{...value,field:'description'},'Edit description'),
         this.choice(user,'catalogEdit',{...value,field:'variation'},'Edit variation'),
@@ -266,7 +266,7 @@ export class SellerTools {
     ]);
   }
   async stockConfirm(user, chat, draft) {
-    const shop = (await this.shops(user)).find(entry => entry.id === draft.shopId && entry.owner === user);
+    const shop = (await this.shops(user)).find(entry => entry.id === draft.shopId && (entry.owner === user || user===this.owner));
     if (!shop || this.writeError(user)) throw new Error(this.writeError(user) || 'Shop access changed.');
     if (draft.used) return this.reply(chat, 'This confirmation was already used. Check the latest update.', [home]);
     draft.used = true;
@@ -275,7 +275,7 @@ export class SellerTools {
     if (variation.id !== draft.id || variation.businessClients?.find(entry => entry.code === this.config.businessClient)?.qc?.status !== 'APPROVED') throw new Error('The listing identity or approval changed. Search again.');
     const current = await this.stock(draft, api);
     if (current === undefined || current !== draft.current) return this.reply(chat, 'Stock changed or could not be verified. Search again to review it.', [row('Search products', 'search'), home]);
-    if (this.store.get('sellerShop:' + shop.id)?.owner !== user || this.writeError(user)) throw new Error('Shop access or subscription changed.');
+    if ((this.store.get('sellerShop:' + shop.id)?.owner !== user && user!==this.owner) || this.writeError(user)) throw new Error('Shop access or subscription changed.');
     const id = await api.feed('stock', { id: draft.id, sellerSku: draft.sku, stock: draft.target });
     if (!uuid.test(id)) throw new Error('Jumia returned an unexpected feed reference. Check Vendor Center before retrying.');
     this.store.set('toolFeed:' + id, { createdAt: Date.now(), user, shopId: shop.id, variant: { id: draft.id, sku: draft.sku }, target: draft.target });
@@ -284,9 +284,9 @@ export class SellerTools {
   }
   async feed(user, chat, id) {
     const update = this.store.get('toolFeed:' + id);
-    const shop = (await this.shops(user)).find(entry => entry.id === update?.shopId && entry.owner === user);
+    const shop = (await this.shops(user)).find(entry => entry.id === update?.shopId && (entry.owner === user || user===this.owner));
     if (!update || update.user !== user || !shop) throw new Error('This update is not available to your account.');
-    const api = this.getApi(shop); const result = await api.feedStatus(id);
+    const api = this.getApi(shop,user===this.owner?user:shop.owner); const result = await api.feedStatus(id);
     const current = result.status === 'COMPLETED' && !Number(result.failed) ? await this.stock(update.variant, api) : undefined;
     return this.reply(chat, shop.name + '\nUpdate ' + (Number(result.failed) ? 'failed or partly failed' : result.status || 'pending') +
       (current === undefined ? '' : '\nCurrent stock ' + current + ' · requested ' + update.target), [row('Refresh update', 'feed:' + id), home]);
@@ -791,10 +791,10 @@ export class SellerTools {
       const update = this.store.get(k);
       if (update.terminalAt) continue;
       const shop = this.store.get('sellerShop:' + update.shopId);
-      if (!shop || shop.owner !== update.user) continue;
+      if (!shop || (shop.owner !== update.user && update.user!==this.owner)) continue;
       try {
         const id = k.slice(k.indexOf(':') + 1);
-        const result = await this.getApi(shop).feedStatus(id);
+        const result = await this.getApi(shop,update.user).feedStatus(id);
         if (!['COMPLETED', 'FAILED'].includes(result.status)) continue;
         const failed = result.status === 'FAILED' || Number(result.failed) > 0;
         this.store.transaction(() => {
