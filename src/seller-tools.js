@@ -660,7 +660,7 @@ export class SellerTools {
       else if (operation === 'feed') await this.feed(user, chat, key);
       else if (operation === 'plans') await this.plans(user, chat);
       else if (operation === 'admin') await this.admin(user, chat);
-      else if (operation === 'adminShops') await this.adminShops(user, chat, /^\\d{1,5}$/.test(key || '') ? Number(key) : 0);
+      else if (operation === 'adminShops') await this.adminShops(user, chat, /^\d{1,5}$/.test(key || '') ? Number(key) : 0);
       else if (operation === 'demo') await this.demo(chat, key);
       else {
         const link = this.links.get(key);
