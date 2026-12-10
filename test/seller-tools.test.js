@@ -487,6 +487,7 @@ test('staff assignment changes preserve other owners shops, remove cached labels
 test('staff management UI scopes buttons to owner, previews assignments and supports cancelling pending invites',async t=>{
   const f=fixture(t);f.connect(user);f.connect(user,secondShop,'Shop B');
   await f.tools.handle(user,user,'','tools:staffAdmin');const newInvite=button(f,'Invite staff');
+  f.tools.links.clear(); // Simulate a process restart before the callback is used.
   await f.tools.handle(other,other,'',newInvite);assert.match(f.replies.at(-1).text,/expired/);
   await f.tools.handle(user,user,'',newInvite);await f.tools.handle(user,user,'',button(f,'Shop A'));await f.tools.handle(user,user,'',button(f,'Packing and Ready'));
   await f.tools.handle(user,user,'',button(f,'Review assignments'));assert.match(f.replies.at(-1).text,/Review staff access/);
