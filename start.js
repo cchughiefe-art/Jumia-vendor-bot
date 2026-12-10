@@ -1,35 +1,47 @@
-import { execSync, spawn } from 'child_process';
-import fs from 'fs';
-import path from 'path';
+import { execSync, spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
 
 const REPO_URL = 'https://github.com/cchughiefe-art/Jumia-vendor-bot.git';
 const DIR_NAME = 'Jumia-vendor-bot';
+const botDir = path.resolve(process.cwd(), DIR_NAME);
 
-console.log('🚀 Bootstrap started...');
+console.log('🚀 Jumia Vendor Bot bootstrap starting...');
 
-if (!fs.existsSync(DIR_NAME)) {
-    console.log('📥 Cloning repository...');
-    execSync(`git clone ${REPO_URL}`, { stdio: 'inherit' });
+if (!fs.existsSync(botDir)) {
+  console.log('📥 Cloning the bot repository...');
+  execSync(`git clone ${REPO_URL} ${DIR_NAME}`, { stdio: 'inherit', cwd: process.cwd() });
 } else {
-    console.log('📂 Pulling latest code...');
-    execSync(`cd ${DIR_NAME} && git pull origin main`, { stdio: 'inherit' });
+  console.log('📂 Updating the bot repository...');
+  execSync('git pull --ff-only origin main', { stdio: 'inherit', cwd: botDir });
 }
 
-const nodeModulesPath = path.join(DIR_NAME, 'node_modules');
-if (!fs.existsSync(nodeModulesPath)) {
-    console.log('📦 Installing npm dependencies...');
-    execSync(`cd ${DIR_NAME} && npm install`, { stdio: 'inherit' });
+// Always sync node_modules with package-lock.json. Checking only whether the
+// node_modules folder exists can leave required packages (such as pdf-lib) missing.
+console.log('📦 Installing exact locked dependencies...');
+execSync('npm ci --include=optional', { stdio: 'inherit', cwd: botDir });
+
+if (!fs.existsSync(path.join(botDir, '.env'))) {
+  console.error('❌ .env was not found inside the Jumia-vendor-bot folder.');
+  console.error('Create it there with your existing bot credentials before starting.');
+  process.exit(1);
 }
 
-const envPath = path.join(DIR_NAME, '.env');
-if (!fs.existsSync(envPath)) {
-    console.log('⚠️ WARNING: .env file not found!');
-    console.log('👉 You must create .env inside the Jumia-vendor-bot folder.');
-}
-
-console.log('🔄 Starting the bot...');
-const child = spawn('node', ['src/index.js'], {
-    cwd: path.join(process.cwd(), DIR_NAME),
-    stdio: 'inherit'
+console.log('🔄 Starting the current application entry point...');
+const child = spawn(process.execPath, ['start.mjs'], {
+  cwd: botDir,
+  stdio: 'inherit',
+  env: process.env
 });
-child.on('close', (code) => process.exit(code));
+
+child.on('error', (error) => {
+  console.error('❌ Could not launch the bot:', error);
+  process.exit(1);
+});
+child.on('close', (code, signal) => {
+  if (signal) {
+    console.error(`Bot process stopped by signal ${signal}`);
+    process.exit(1);
+  }
+  process.exit(code ?? 1);
+});
