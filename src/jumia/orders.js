@@ -84,12 +84,19 @@ export async function fetchOrdersByStatus(vendorId, status) {
   return orders.filter(order => String(order.status || '').toLowerCase().replace(/[ -]/g, '_').includes(normalized));
 }
 
+function extractArray(data, keys) {
+  if (Array.isArray(data)) return data;
+  for (const key of keys) if (Array.isArray(data?.[key])) return data[key];
+  if (data?.data && data.data !== data) return extractArray(data.data, keys);
+  if (data?.result && data.result !== data) return extractArray(data.result, keys);
+  return [];
+}
+
 export async function getOrderItems(vendorId, orderId) {
   const params = new URLSearchParams();
   params.append('orderId', String(orderId));
   const data = await jumiaFetch(vendorId, '/orders/items?' + params.toString());
-  const items = data?.items || data?.orderItems || data?.data?.items || [];
-  return Array.isArray(items) ? items : [];
+  return extractArray(data, ['items', 'orderItems', 'results']);
 }
 
 export async function getShipmentProviders(vendorId, orderItemIds) {
@@ -98,16 +105,23 @@ export async function getShipmentProviders(vendorId, orderItemIds) {
   const params = new URLSearchParams();
   ids.forEach(id => params.append('orderItemId', id));
   const data = await jumiaFetch(vendorId, '/orders/shipment-providers?' + params.toString());
+  const responseItems = extractArray(data, ['orderItems', 'items', 'results']);
   const providers = [];
   const seen = new Set();
-  (data?.orderItems || data?.data?.orderItems || []).forEach(item => {
-    (item.shipmentProviders || []).forEach(provider => {
-      if (!provider.id || seen.has(provider.id)) return;
-      seen.add(provider.id);
-      providers.push({ id: provider.id, name: provider.name || provider.id,
-        trackingCodeRequired: Boolean(provider.requireTrackingCode ?? provider.requiredTrackingCode ?? provider.trackingCodeRequired) });
-    });
-  });
+  for (const item of responseItems) {
+    const itemProviders = item?.shipmentProviders || item?.providers || [];
+    if (!Array.isArray(itemProviders)) continue;
+    for (const provider of itemProviders) {
+      const id = provider?.id;
+      if (!id || seen.has(String(id))) continue;
+      seen.add(String(id));
+      providers.push({
+        id: String(id),
+        name: provider.name || String(id),
+        trackingCodeRequired: Boolean(provider.trackingCodeRequired ?? provider.requiredTrackingCode ?? provider.requireTrackingCode)
+      });
+    }
+  }
   return providers;
 }
 
