@@ -738,7 +738,7 @@ export class SellerTools {
         await this.reply(chat,'Confirm deletion of your live bot account and all connected shop access. Jumia products and orders remain on Jumia.',[row('Confirm account deletion','eraseConfirm:'+code),home]);
       } else if (operation === 'eraseConfirm') {
         if(user===this.owner||this.store.consume(user,key).kind!=='eraseAccount')throw Error('Invalid deletion confirmation.');
-        eraseSeller(this.store,user);for(const [id,link]of this.staffManager.links)if(link.user===user)this.staffManager.links.delete(id);this.cancel?.(user);this.flows.delete(user);this.deleteLinksForUser(user);
+        eraseSeller(this.store,user);this.cancel?.(user);this.flows.delete(user);this.deleteLinksForUser(user);
         await this.reply(chat,'Your live bot account was deleted. Audit and backup retention still applies. Send /start if you want to connect again.',[home]);
       } else if (operation === 'review') await this.review(user,chat);
       else if (operation === 'reconcile') await this.reconcile(user,chat,key);
