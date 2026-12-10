@@ -386,7 +386,7 @@ export class SellerTools {
       const platformInvite=invite.platformAdmin===true&&invite.owner===this.owner;
       if(shops.some(shop=>!shop||(!platformInvite&&shop.owner!==invite.owner)))throw new Error('The invitation expired or was revoked.');
       if(shops.some(shop=>shop.owner===user))throw new Error('You already own one of these shops.');
-      for(const shop of shops){const error=this.staffError(shop.owner,shop,user);if(error)throw new Error(error);}
+      if(!platformInvite)for(const shop of shops){const error=this.staffError(shop.owner,shop,user);if(error)throw new Error(error);}
       for(const shop of shops)this.store.set('sellerShop:'+shop.id,{...shop,staff:{...shop.staff,[user]:invite.role}});
       this.store.set('sellerMembership:'+user,[...new Set([...(this.store.get('sellerMembership:'+user)||[]),...shops.map(shop=>'sellerShop:'+shop.id)])]);
       this.store.remove('staffInvite:'+digest(code));names=shops.map(shop=>shop.name).join(', ');
@@ -410,10 +410,10 @@ export class SellerTools {
     const shop = (await this.shops(user)).find(entry => entry.id === id && (entry.owner === user || user===this.owner) && !entry.legacy);
     if (!shop) throw new Error('This connection cannot be removed from your account.');
     this.store.transaction(() => {
-      for (const person of [user, ...Object.keys(shop.staff || {})]) {
+      for (const person of new Set([shop.owner, ...Object.keys(shop.staff || {})])) {
         this.store.set('sellerMembership:' + person, (this.store.get('sellerMembership:' + person) || []).filter(key => key !== 'sellerShop:' + id));
       }
-      for (const person of [user,...Object.keys(shop.staff || {})]) this.store.set('labelSheet:' + person,(this.store.get('labelSheet:' + person)||[]).filter(label=>label.shopId!==id));
+      for (const person of new Set([shop.owner,...Object.keys(shop.staff || {})])) this.store.set('labelSheet:' + person,(this.store.get('labelSheet:' + person)||[]).filter(label=>label.shopId!==id));
       this.store.remove('autoFulfillment:'+id);
       for(const {k}of this.store.db.prepare("SELECT k FROM kv WHERE k LIKE 'autoJob:%'").all())if(this.store.get(k)?.shopId===id){const job=this.store.get(k);this.store.remove('autoLabels:'+id+':'+job.orderId);this.store.remove(k);}
       this.store.remove('sellerShop:' + id); this.store.remove('sellerAlert:' + id);
