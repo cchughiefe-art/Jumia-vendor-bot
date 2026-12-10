@@ -101,30 +101,32 @@ export async function getOrderItems(vendorId, orderId) {
 
 export async function getShipmentProviders(vendorId, orderItemIds) {
   const ids = [...new Set((orderItemIds || []).filter(Boolean).map(String))];
-  if (!ids.length) return [];
-  const params = new URLSearchParams();
-  ids.forEach(id => params.append('orderItemId', id));
-  const data = await jumiaFetch(vendorId, '/orders/shipment-providers?' + params.toString());
-  const responseItems = extractArray(data, ['orderItems', 'items', 'results']);
   const providers = [];
   const seen = new Set();
-  for (const item of responseItems) {
-    const itemProviders = item?.shipmentProviders || item?.providers || [];
-    if (!Array.isArray(itemProviders)) continue;
-    for (const provider of itemProviders) {
-      const id = provider?.id;
-      if (!id || seen.has(String(id))) continue;
-      seen.add(String(id));
-      providers.push({
-        id: String(id),
-        name: provider.name || String(id),
-        trackingCodeRequired: Boolean(provider.trackingCodeRequired ?? provider.requiredTrackingCode ?? provider.requireTrackingCode)
-      });
+
+  // Query each item separately. Jumia's endpoint is documented around a
+  // single orderItemId; repeated query parameters can be silently ignored.
+  for (const id of ids) {
+    const params = new URLSearchParams();
+    params.set('orderItemId', id);
+    const data = await jumiaFetch(vendorId, '/orders/shipment-providers?' + params.toString());
+    const responseItems = extractArray(data, ['orderItems', 'items', 'results']);
+    for (const item of responseItems) {
+      const itemProviders = item?.shipmentProviders || item?.providers || [];
+      if (!Array.isArray(itemProviders)) continue;
+      for (const provider of itemProviders) {
+        if (!provider?.id || seen.has(String(provider.id))) continue;
+        seen.add(String(provider.id));
+        providers.push({
+          id: String(provider.id),
+          name: provider.name || String(provider.id),
+          trackingCodeRequired: Boolean(provider.trackingCodeRequired ?? provider.requiredTrackingCode ?? provider.requireTrackingCode)
+        });
+      }
     }
   }
   return providers;
 }
-
 export async function packItems(vendorId, orderItemIds, shippingProviderId, deliveryType = 'DROPOFF', trackingCode = null) {
   if (!orderItemIds?.length) throw new Error('No order items supplied for packing.');
   if (!shippingProviderId) throw new Error('A Jumia shipment provider ID is required.');
