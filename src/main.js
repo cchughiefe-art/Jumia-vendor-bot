@@ -778,9 +778,9 @@ const sellerRequestQueues = new Map();
 
 function sellerShopApi(shop, actor=shop.owner) {
   const beforeRequest=(path,method)=>{
-    const current=store.get('sellerShop:'+shop.id),role=current?.owner===actor?'owner':current?.staff?.[actor];
-    if(!current||current.owner!==shop.owner||!['owner','viewer','packing'].includes(role))throw Error('Shop access was revoked.');
-    if(method!=='GET'&&role!=='owner'&&!(role==='packing'&&/^\/(?:v2\/)?orders\/(?:pack|ready-to-ship|print-labels)$/.test(path)))throw Error('This role cannot submit that operation.');
+    const current=store.get('sellerShop:'+shop.id),platformAdmin=actor===telegramOwner,role=platformAdmin?'owner':current?.owner===actor?'owner':current?.staff?.[actor];
+    if(!current||current.owner!==shop.owner||(!platformAdmin&&!['owner','viewer','packing'].includes(role)))throw Error('Shop access was revoked.');
+    if(method!=='GET'&&!platformAdmin&&role!=='owner'&&!(role==='packing'&&/^\/(?:v2\/)?orders\/(?:pack|ready-to-ship|print-labels)$/.test(path)))throw Error('This role cannot submit that operation.');
   };
   if (shop.legacy) {
     const client = new Jumia({ ...c, shopId: shop.id, beforeRequest }, store);
@@ -1116,7 +1116,9 @@ async function scanShipmentWatches() {
 
 async function sellerDashboard(user, chat, action, args = []) {
   const memberships = store.get('sellerMembership:' + user) || [];
-  const shops = memberships.map(key => store.get(key)).filter(shop => shop && (shop.owner === user || ['viewer', 'packing'].includes(shop.staff?.[user])));
+  const shops = user===telegramOwner
+    ? store.db.prepare("SELECT k FROM kv WHERE k LIKE 'sellerShop:%' ORDER BY k").all().map(({k})=>store.get(k)).filter(shop=>shop&&typeof shop.id==='string')
+    : memberships.map(key => store.get(key)).filter(shop => shop && (shop.owner === user || ['viewer', 'packing'].includes(shop.staff?.[user])));
   if (['home:menu', '/start', '/menu', '/shops'].includes(action)) action = 'seller:shops';
   const [, operation, key, argument] = action.split(':');
   const selection = ['item', 'photos', 'fulfill', 'watch', 'unwatch'].includes(operation) ? sellerOrderLinks.get(key) : undefined;
@@ -1136,17 +1138,17 @@ async function sellerDashboard(user, chat, action, args = []) {
   }
   if (!shop) return telegramReply(chat, 'This shop is not available to your account.');
   const back = [orderButton('My shops', 'seller:shops')];
-  const role = shop.owner === user ? 'owner' : shop.staff[user];
+  const role = user===telegramOwner||shop.owner === user ? 'owner' : shop.staff[user];
   if (operation === 'fulfill' && role === 'viewer') return telegramReply(chat, 'Your role is view-only.', back);
   if (['staff', 'stock', 'stageStock', 'confirmStock', 'stockStatus'].includes(operation) && role !== 'owner') return telegramReply(chat, 'Only the shop owner can do that.', back);
   if (['stageStock', 'confirmStock', 'fulfill'].includes(operation) || (operation === 'staff' && args[1] !== 'off')) {
     const isLabel = operation === 'fulfill' && (selection?.nextAction?.startsWith('label:') ||
       (selection?.nextAction?.startsWith('package:') && fulfillmentSessions.get(String(chat))?.step === 'label'));
-    const error = !isLabel && sellerTools.writeError(shop.owner);
+    const error = !isLabel && sellerTools.writeError(user===telegramOwner?telegramOwner:shop.owner);
     if (error) return telegramReply(chat, error, back);
   }
   if (['alerts', 'alertSet', 'alertVerify'].includes(operation)) {
-    if (role !== 'owner') return telegramReply(chat, 'Only the shop owner can manage alerts.', back);
+    if (role !== 'owner' || shop.owner!==user) return telegramReply(chat, 'Only the shop owner can manage WhatsApp alerts for this account.', back);
     return configureAccountAlerts(user, chat, operation, args[0]);
   }
   if (operation === 'staff') {
@@ -1169,7 +1171,10 @@ async function sellerDashboard(user, chat, action, args = []) {
   }
   if (!operation || operation === 'shops' || operation === 'open') return telegramReply(chat, shop.name + '\nChoose what you want to manage.', [
     orderButton('Recent orders', 'seller:orders:' + shop.id),
-    ...(role === 'owner' ? [orderButton('Manage products', 'tools:catalog'), orderButton('Update stock', 'tools:search'), orderButton('WhatsApp alerts', 'seller:alerts:' + shop.id), orderButton('Staff access', 'tools:staff')] : []), orderButton('Seller tools', 'tools:home'), ...back
+    ...(role === 'owner' ? [
+      ...(shop.owner===user?[orderButton('Manage products', 'tools:catalog'),orderButton('Update stock','tools:search'),orderButton('WhatsApp alerts','seller:alerts:'+shop.id)]:[]),
+      orderButton('Staff access','tools:staff')
+    ] : []), orderButton('Seller tools', 'tools:home'), ...back
   ]);
   if (!['orders', 'page', 'item', 'photos', 'fulfill', 'watch', 'unwatch', 'stock', 'stageStock', 'confirmStock', 'stockStatus'].includes(operation)) return telegramReply(chat, 'Unknown shop action.', back);
   const sellerApi = sellerShopApi(shop,user);
@@ -1368,6 +1373,11 @@ async function processTelegramUpdateBody(incoming) {
         const owner = user === telegramOwner;
         if ((!callback && /^\/vendors(?:@\w+)?$/.test(message.text?.trim() || '')) || callback?.data?.startsWith('tools:vendors')) {
           if (!store.acceptMessage('telegram:' + update.update_id)) continue;
+          if(!owner){
+            if(callback)await telegram('answerCallbackQuery',{callback_query_id:callback.id,text:'Platform administrator only.'}).catch(()=>{});
+            else await telegramReply(message.chat.id,'⛔ Vendor administration is restricted to the platform administrator.');
+            continue;
+          }
           if (callback) await telegram('answerCallbackQuery', {callback_query_id:callback.id}).catch(()=>{});
           await vendorProgress.handle(user,message.chat.id,callback?.data?.replace(/^tools:vendors:?/,'')||'all:0',telegramReply);
           continue;
