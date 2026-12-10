@@ -1632,11 +1632,11 @@ async function pollTelegram() {
   try {
     const webhook=await telegram('getWebhookInfo',{});
     if(webhook?.url) {
-      const error=new Error('A Telegram webhook is configured; this bot is running in polling mode.');
-      error.code='TELEGRAM_WEBHOOK_CONFIGURED';
-      operations.fail('telegram',error);
-      console.error('Telegram polling disabled: a webhook is configured. Remove the webhook only if polling is the intended update mode.');
-      return;
+      // This bot is configured for long polling. Remove only the conflicting
+      // webhook and preserve queued updates (drop_pending_updates=false).
+      console.warn('Telegram webhook detected; removing it to restore getUpdates polling.');
+      await telegram('deleteWebhook',{drop_pending_updates:false});
+      console.log('Telegram webhook removed; pending updates preserved and polling will continue.');
     }
     operations.success('telegramWebhookCheck');
   } catch(error) {
