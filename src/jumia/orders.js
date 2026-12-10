@@ -92,10 +92,20 @@ function extractArray(data, keys) {
   return [];
 }
 
-export async function getOrderItems(vendorId, orderId) {
+export async function getOrderItemsRaw(vendorId, orderId) {
   const params = new URLSearchParams();
   params.append('orderId', String(orderId));
-  const data = await jumiaFetch(vendorId, '/orders/items?' + params.toString());
+  return jumiaFetch(vendorId, '/orders/items?' + params.toString());
+}
+
+export async function getOrderItems(vendorId, orderId) {
+  const data = await getOrderItemsRaw(vendorId, orderId);
+  // Jumia's documented response is { orderId, orderNumber, items: [...] }.
+  // Also tolerate wrapper variants returned by some Vendor Center accounts.
+  if (Array.isArray(data?.items)) return data.items;
+  if (Array.isArray(data?.order?.items)) return data.order.items;
+  if (Array.isArray(data?.data?.order?.items)) return data.data.order.items;
+  if (Array.isArray(data?.orders)) return data.orders.flatMap(order => Array.isArray(order?.items) ? order.items : []);
   return extractArray(data, ['items', 'orderItems', 'results']);
 }
 
