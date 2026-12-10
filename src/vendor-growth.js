@@ -86,6 +86,19 @@ export class VendorGrowth {
     this.store.audit({ at: Date.now(), user, action: 'Acquired vendor connected Jumia shop', source: attribution.source, inviter: attribution.inviter || null });
     return true;
   }
+  dueFollowups(now = Date.now()) {
+    return this.store.db.prepare("SELECT k FROM kv WHERE k LIKE 'growthAttribution:%'").all()
+      .map(({ k }) => ({ user: k.slice('growthAttribution:'.length), attribution: this.store.get(k) }))
+      .filter(({ attribution }) => attribution && attribution.status === 'registered' &&
+        !attribution.followupAt && now - attribution.startedAt >= 24 * 60 * 60 * 1000)
+      .map(({ user }) => user);
+  }
+  markFollowup(user, now = Date.now()) {
+    const key = 'growthAttribution:' + String(user), attribution = this.store.get(key);
+    if (!attribution || attribution.status !== 'registered' || attribution.followupAt) return false;
+    this.store.set(key, { ...attribution, followupAt: now });
+    return true;
+  }
   dashboard(actor) {
     if (String(actor) !== this.owner) throw Error('Only the platform administrator can view vendor growth.');
     const campaigns = this.store.get('growthCampaigns') || {};
