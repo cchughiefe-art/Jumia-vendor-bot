@@ -99,8 +99,9 @@ export async function initTelegram() {
       if (!options.length) return ctx.reply('Jumia returned no eligible hubs for this order item.');
       db.prepare('UPDATE vendors SET pending_hub_options = ?, pending_hub_order_ids = ? WHERE id = ?')
         .run(JSON.stringify(options), JSON.stringify([orderItemId]), vendor.id);
-      const list = options.map((p, i) => `${i + 1}. ${p.name}`).join('\n');
-      await ctx.reply(`Eligible hubs for item ${orderItemId}:\n\n${list}\n\nReply with the number of the hub you want to save as your default.`);
+      const keyboard = new InlineKeyboard();
+      options.forEach((p, i) => keyboard.text(p.name.slice(0, 60), `choose_hub_${i}`).row());
+      await ctx.reply(`Choose your default hub for item ${orderItemId}:`, { reply_markup: keyboard });
     } catch (e) {
       await ctx.reply(`Failed to fetch hubs: ${e.message}`);
     }
@@ -161,6 +162,20 @@ async function handleCallbackQuery(ctx) {
   const data = ctx.callbackQuery.data;
   const vendor = db.prepare('SELECT * FROM vendors WHERE telegram_chat_id = ?').get(String(ctx.chat.id));
   if (!vendor) return ctx.reply('Please /start to onboard.');
+  if (data.startsWith('choose_hub_')) {
+    const index = Number(data.slice('choose_hub_'.length));
+    let options;
+    try { options = JSON.parse(vendor.pending_hub_options || '[]'); }
+    catch { options = []; }
+    if (!Number.isInteger(index) || index < 0 || index >= options.length) {
+      return ctx.reply('That hub choice has expired. Please fetch the hubs again.');
+    }
+    const chosen = options[index];
+    db.prepare('UPDATE vendors SET preferred_hub_id = ?, pending_hub_options = NULL, pending_hub_order_ids = NULL WHERE id = ?')
+      .run(chosen.id, vendor.id);
+    await ctx.editMessageText(`✅ Default hub saved:\n${chosen.name}`);
+    return;
+  }
   if (data === 'dashboard_refresh') return showDashboard(ctx, vendor);
   if (data === 'settings') return showSettings(ctx, vendor);
   if (data === 'toggle_autofill') {
