@@ -576,7 +576,7 @@ export class SellerTools {
     const adminAction = toolAction && adminOperations.has(action.slice('tools:'.length).split(':')[0]);
     if (user !== this.owner && (adminCommand || adminAction)) {
       if (callbackId) await this.telegram('answerCallbackQuery', { callback_query_id: callbackId, text: 'Admin access only.' }).catch(() => {});
-      else await this.reply(chat, '⛔ This control is restricted to the platform administrator.', [home]);
+      else await this.reply(chat, '⛔ Only the bot owner can use this control.', [home]);
       return true;
     }
     const command = input.match(/^\/(labels|digest|remind|plan_set|default_plan|grant_plan|reply_ticket|close_ticket|billing|billing_bank)(?:\s+(.*))?$/s);
