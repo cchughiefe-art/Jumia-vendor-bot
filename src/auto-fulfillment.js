@@ -139,7 +139,7 @@ export class AutoFulfillment {
     const [,op,key]=action.split(':');
     if(op==='autoInvite'){await this.invite(user,chat);return true;}
     if(op==='autoSetup'){await this.setup(user,chat);return true;}
-    const link=this.t.links.get(key);
+    const link=this.t.getLink(key);
     if(!link||link.user!==user||link.kind!==op||link.expires<=this.now())throw Error('This setup button expired. Open Automatic fulfilment again.');
     const value=link.value,shop=await this.owned(user,value.shopId);
     if(op==='autoShop')await this.setup(user,chat,shop.id);
@@ -168,7 +168,7 @@ export class AutoFulfillment {
         this.store.set('autoFulfillment:'+shop.id,{owner:user,credentialKey:shop.credentialKey,jid,hub,enabled:true,enabledAt:this.now(),revision:randomUUID()});
         this.t.record(user,shop.id,'Automatic fulfilment enabled',hub.name);
       }
-      this.t.links.delete(key);await this.setup(user,chat,shop.id);
+      this.t.deleteLink(key);await this.setup(user,chat,shop.id);
     }else if(op==='autoOff'){
       const prior=this.store.get('autoFulfillment:'+shop.id);
       if(prior)this.store.set('autoFulfillment:'+shop.id,{...prior,enabled:false});
