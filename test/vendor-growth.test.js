@@ -63,3 +63,14 @@ test('invalid, self-referral, existing vendor and disabled referral links are re
   assert.equal(f.growth.attributeStart(prospect, 'ref_' + invite.code), false);
   assert.throws(() => f.growth.disableReferral(vendor, invite.code), /Only the platform administrator/);
 });
+
+test('unconnected campaign registrations become eligible for one follow-up after 24 hours', t => {
+  const f = fixture(t);
+  f.growth.campaign(owner, 'instagram');
+  assert.equal(f.growth.attributeStart(prospect, 'src_instagram'), true);
+  assert.deepEqual(f.growth.dueFollowups(Date.now() + 23 * 60 * 60 * 1000), []);
+  const due = f.growth.dueFollowups(Date.now() + 24 * 60 * 60 * 1000 + 1);
+  assert.deepEqual(due, [prospect]);
+  assert.equal(f.growth.markFollowup(prospect, Date.now() + 24 * 60 * 60 * 1000 + 1), true);
+  assert.deepEqual(f.growth.dueFollowups(Date.now() + 48 * 60 * 60 * 1000), []);
+});
