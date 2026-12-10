@@ -136,6 +136,7 @@ async function configureTelegramProfile() {
 let deliveringReplies = false;
 const telegramDashboardTimers = new Map();
 function scheduleTelegramDashboard(chat) {
+  if (typeof setTimeout !== 'function' || typeof clearTimeout !== 'function') return;
   chat = String(chat);
   const previous = telegramDashboardTimers.get(chat);
   if (previous) clearTimeout(previous);
