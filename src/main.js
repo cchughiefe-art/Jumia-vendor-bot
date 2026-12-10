@@ -23,6 +23,7 @@ import { Jumia, apiDate } from './jumia.js';
 import { Monitor } from './monitor.js';
 import { Commands } from './commands.js';
 import { WhatsApp } from './whatsapp.js';
+import { importLegacyVendors } from './legacy-import.js';
 
 function networkFailureCode(error) {
   if (Number.isInteger(error?.status) && error.status >= 100 && error.status <= 599) return 'HTTP_' + error.status;
@@ -33,7 +34,7 @@ function networkFailureCode(error) {
 function digits(name, required = false) { const v = process.env[name] || ''; if ((required && !v) || (v && !/^\d{8,16}$/.test(v))) throw new Error(`${name} must contain international digits without +`); return v; }
 function number(name, fallback, min, max) { const n = Number(process.env[name] || fallback); if (!Number.isInteger(n) || n < min || n > max) throw new Error(`Invalid ${name}`); return n; }
 const c = {
-  ownerPhone: digits('OWNER_PHONE', true), ownerLid: digits('OWNER_LID'), pairingPhone: digits('PAIRING_PHONE'),
+  ownerPhone: digits('OWNER_PHONE'), ownerLid: digits('OWNER_LID'), pairingPhone: digits('PAIRING_PHONE'),
   clientId: process.env.JUMIA_CLIENT_ID, clientSecret: process.env.JUMIA_CLIENT_SECRET,
   refreshToken: process.env.JUMIA_REFRESH_TOKEN, country: process.env.JUMIA_COUNTRY || 'NG',
   businessClient: process.env.JUMIA_BUSINESS_CLIENT || 'jumia-ng', shopId: process.env.JUMIA_SHOP_ID || '',
@@ -42,10 +43,22 @@ const c = {
   autoFulfillmentWorkers: number('AUTO_FULFILLMENT_WORKERS', 4, 1, 8),
   allowPrice: process.env.ALLOW_PRICE_WRITES === 'true', allowActivation: process.env.ALLOW_ACTIVATION === 'true'
 };
-if (!c.clientId) throw new Error('JUMIA_CLIENT_ID is required');
 if (!/^[A-Z]{2}$/.test(c.country) || !/^jumia-[a-z]{2}$/.test(c.businessClient)) throw new Error('Invalid country/business-client configuration');
 const store = new Store(resolve(process.env.DATA_DIR || './data'), process.env.DATA_KEY || '');
 if (!store.acquire()) throw new Error('Another bot instance holds this database lease. Use one process only.');
+const legacyImport = await importLegacyVendors({
+  store,
+  path: resolve(process.env.LEGACY_DB_PATH || './jumia-saas.db'),
+  keyHex: process.env.CREDENTIAL_ENCRYPTION_KEY,
+  signal: c.signal
+});
+if (!c.clientId && legacyImport.ownerCredential) {
+  c.clientId = legacyImport.ownerCredential.clientId;
+  c.refreshToken = legacyImport.ownerCredential.refreshToken;
+  if (!process.env.JUMIA_COUNTRY) c.country = legacyImport.ownerCredential.country;
+}
+if (!c.clientId) throw new Error('Set JUMIA_CLIENT_ID/JUMIA_REFRESH_TOKEN or provide the legacy jumia-saas.db and CREDENTIAL_ENCRYPTION_KEY.');
+
 const operations = new Operations(store);
 const api = new Jumia(c, store);
 const onboarding = createOnboarding(store, c.shopId, async () => {
@@ -60,7 +73,7 @@ const onboarding = createOnboarding(store, c.shopId, async () => {
 }, (user, shopId) => sellerTools.canConnect(user, shopId), (...args) => vendorProgress.mark(...args));
 
 const telegramToken = process.env.TELEGRAM_BOT_TOKEN?.trim();
-const telegramOwner = process.env.TELEGRAM_OWNER_ID?.trim();
+const telegramOwner = (process.env.TELEGRAM_OWNER_ID || process.env.ADMIN_TELEGRAM_CHAT_ID || '').trim();
 const vendorProgress = new VendorProgress(store, telegramOwner);
 const telegramEnabled = Boolean(telegramToken && /^[1-9]\d*$/.test(telegramOwner || ''));
 if (Boolean(telegramToken || telegramOwner) && !telegramEnabled) {
@@ -1670,6 +1683,7 @@ function itemMoney(item) {
 }
 
 async function sendWhatsAppNotice(text) {
+  if (!wa.online) return;
   const orderId = text.match(/^Order ID: ([a-f0-9-]{36})$/im)?.[1];
   const jid = store.get('sellerAlert:account:' + telegramOwner)?.jid || c.ownerPhone + '@s.whatsapp.net';
   if (store.get('legacyAlertsDisabled')) return;
@@ -1907,6 +1921,8 @@ async function shutdown(code = 0) {
 }
 process.on('SIGINT', () => shutdown()); process.on('SIGTERM', () => shutdown());
 const telegramTask = telegramEnabled ? pollTelegram() : Promise.resolve();
-await wa.connect(); await tick(); initialized=true;
+if (c.ownerPhone || c.pairingPhone) await wa.connect();
+else console.log('WhatsApp is not configured; Telegram is the active delivery channel.');
+await tick(); initialized=true;
 
 
