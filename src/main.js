@@ -1641,7 +1641,14 @@ async function pollTelegram() {
     operations.success('telegramWebhookCheck');
   } catch(error) {
     operations.fail('telegramWebhookCheck',error);
-    console.error('Telegram webhook configuration check failed',failureCode(error));
+    console.error('Telegram webhook configuration check failed',failureCode(error),String(error?.message||'').slice(0,180));
+  }
+  // Verify Telegram authentication/connectivity without logging the bot token.
+  try {
+    const me=await telegram('getMe',{});
+    console.log('Telegram API authenticated; bot username:',me?.username||'unknown','owner ID configured:',Boolean(telegramOwner));
+  } catch(error) {
+    console.error('Telegram API authentication/connectivity check failed:',failureCode(error),String(error?.message||'').slice(0,180));
   }
   // Interrupted jobs are never blindly replayed: some may have written upstream.
   for(const row of store.db.prepare("SELECT * FROM telegram_jobs WHERE state IN ('pending','running') ORDER BY id").all()) {
@@ -1657,9 +1664,11 @@ async function pollTelegram() {
         const updates=await telegram('getUpdates',{offset,timeout:20,limit:50,allowed_updates:['message','callback_query']});
         operations.success('telegram');
         retryDelayMs = 5000;
+        if(updates.length) console.log('Telegram updates received:',updates.length,'types:',[...new Set(updates.map(u=>u.callback_query?'callback_query':u.message?'message':'other'))].join(','));
         for(const update of updates) {
           const message=update.callback_query?.message||update.message;
           const user=String((update.callback_query?.from||message?.from)?.id);
+          if(message?.text?.trim()==='/start') console.log('Telegram /start received; owner match:',user===telegramOwner,'private chat:',message.chat?.type==='private');
           if(message?.chat?.type!=='private'||String(message.chat.id)!==user){offset=update.update_id+1;store.set('telegramOffset',offset);continue;}
           if(telegramWorkers.pending.length>=190) {await telegramWorkers.drain();}
           let saved=update;
@@ -1678,7 +1687,7 @@ async function pollTelegram() {
       } catch(error) {
         if(telegramStop.signal.aborted)break;
         operations.fail('telegram',error);
-        console.error('Telegram polling failed',failureCode(error),'- retrying in',Math.round(retryDelayMs/1000),'seconds');
+        console.error('Telegram polling failed',failureCode(error),String(error?.message||'').slice(0,180),'- retrying in',Math.round(retryDelayMs/1000),'seconds');
         await delay(retryDelayMs,undefined,{signal:telegramStop.signal}).catch(()=>{});
         retryDelayMs = Math.min(60000, retryDelayMs * 2);
       }
