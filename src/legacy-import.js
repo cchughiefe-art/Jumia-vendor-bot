@@ -17,7 +17,7 @@ function decryptLegacy(blob, keyHex) {
 export async function importLegacyVendors({store,path='./jumia-saas.db',keyHex,signal,fetcher=fetch,now=()=>Date.now()}={}) {
   if(!existsSync(path))return {found:false,imported:0,failed:0};
   const prior=store.get('legacyVendorImportComplete');
-  if(prior)return {found:true,alreadyImported:true,...prior};
+  if(prior)return {found:true,alreadyImported:true,...prior,ownerCredential:store.get('legacyOwnerCredentials')};
   if(!keyHex)throw new Error('The legacy jumia-saas.db exists. Set CREDENTIAL_ENCRYPTION_KEY so its saved vendor credentials can be imported safely.');
   const legacy=new DatabaseSync(path);
   let imported=0,failed=0,firstCredential=null;
@@ -71,8 +71,9 @@ export async function importLegacyVendors({store,path='./jumia-saas.db',keyHex,s
         store.set('legacyImportError:'+row.id,{at:now(),message:String(error.message||error).slice(0,300)});
       }
     }
-    if(firstCredential&&!store.get('oauth')){
-      store.set('oauth',firstCredential.oauth);
+    if(firstCredential){
+      store.set('legacyOwnerCredentials',firstCredential);
+      if(!store.get('oauth'))store.set('oauth',firstCredential.oauth);
     }
     const summary={imported,failed,completedAt:now()};
     if(failed===0)store.set('legacyVendorImportComplete',summary);
