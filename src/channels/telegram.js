@@ -204,14 +204,18 @@ async function handleCallbackQuery(ctx) {
       let targetOrder = null;
       let orderItemIds = [];
       let options = [];
+      let checkedOrderCount = 0;
+      let checkedItemIds = [];
 
       // Check recent pending orders until one returns eligible shipment providers.
       for (const order of pendingOrders) {
+        checkedOrderCount++;
         const items = await getOrderItems(vendor.id, order.id);
         const ids = items
           .filter(item => String(item.status || item.orderItemStatus || 'PENDING').toUpperCase().replace(/[ -]/g, '_') === 'PENDING')
           .map(item => item.order_item_id || item.orderItemId || item.id)
           .filter(Boolean);
+        checkedItemIds.push(...ids);
         if (!ids.length) continue;
 
         const providers = await getShipmentProviders(vendor.id, ids);
@@ -224,9 +228,15 @@ async function handleCallbackQuery(ctx) {
       }
 
       if (!options.length) {
-        return ctx.editMessageText('❌ No eligible hubs were returned for the pending order items. Try again when another active order arrives.', {
-          reply_markup: new InlineKeyboard().text('⬅️ Back to Settings', 'settings')
-        });
+        const diagnosticIds = [...new Set(checkedItemIds)].slice(0, 8);
+        const diagnostic = diagnosticIds.length ? diagnosticIds.join(', ') : 'none';
+        return ctx.editMessageText(
+          '❌ Jumia returned no eligible hubs.\n\nOrders checked: ' + checkedOrderCount +
+          '\nPending item IDs found: ' + checkedItemIds.length +
+          '\nItem IDs: ' + diagnostic +
+          '\n\nSend /debug_hubs <one item ID> to inspect Jumia’s raw response.',
+          { reply_markup: new InlineKeyboard().text('⬅️ Back to Settings', 'settings') }
+        );
       }
 
       db.prepare('UPDATE vendors SET pending_hub_options = ?, pending_hub_order_ids = ? WHERE id = ?')
