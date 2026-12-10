@@ -150,6 +150,7 @@ export class SellerTools {
       row('Refresh', 'alertHistory:' + offset),
       ...(offset ? [row('Previous', 'alertHistory:' + Math.max(0,offset-10))] : []),
       ...(rows.length > 10 ? [row('Next', 'alertHistory:' + (offset+10))] : []),
+      ...rows.slice(0,10).filter(entry => entry.state === 'dead').map(entry => this.choice(user, 'retryAlert', { id: entry.id }, 'Retry ' + entry.orderNumber + ' · ' + entry.channel)),
       row('Connection status', 'health'), home
     ]);
   }
@@ -507,7 +508,41 @@ export class SellerTools {
         [...row('💳 Billing administration','billingAdmin'), ...row('🎫 Support inbox','tickets')],
         [...row('🩺 Platform health','health'), ...row('⚠️ Operations review','review')],
         [...row('👥 Global staff access','staffAdmin'), ...row('📊 Platform summary','summary')],
+        row('🔔 Alert delivery monitor','adminAlerts:0'),
         row('🔄 Refresh admin station','admin')
+      ]);
+  }
+  async adminAlerts(user, chat, offset = 0) {
+    if (user !== this.owner) throw new Error('Only the platform administrator can inspect platform-wide alert delivery.');
+    const counts = this.store.db.prepare('SELECT channel,state,COUNT(*) AS count FROM alert_deliveries GROUP BY channel,state ORDER BY channel,state').all();
+    const summary = ['Telegram','WhatsApp'].map(channel => {
+      const values = counts.filter(entry => entry.channel === channel);
+      const count = state => values.find(entry => entry.state === state)?.count || 0;
+      return channel + ': ' + count('sent') + ' accepted · ' + count('pending') + ' waiting · ' +
+        count('dead') + ' failed · ' + count('cancelled') + ' cancelled';
+    }).join('\n');
+    const rows = this.store.db.prepare("SELECT * FROM alert_deliveries WHERE state IN ('dead','pending','awaiting_credit') ORDER BY updated DESC,id DESC LIMIT 11 OFFSET ?")
+      .all(offset).flatMap(entry => {
+        const shop = this.store.get('sellerShop:' + entry.tenant);
+        if (!shop || shop.owner !== entry.owner ||
+            !(this.store.get('sellerMembership:' + entry.owner) || []).includes('sellerShop:' + entry.tenant)) return [];
+        try {
+          return [{ ...entry, ...JSON.parse(this.store.unseal(entry.body)), shopName: shop.name || shop.id }];
+        } catch { return []; }
+      });
+    const lines = rows.slice(0,10).map(entry => entry.shopName + ' · ' + entry.orderNumber +
+      '\nVendor: ' + entry.owner + ' · ' + entry.channel + ' · ' + entry.state +
+      '\nLast update: ' + new Date(entry.updated).toLocaleString('en-GB',{timeZone:'Africa/Lagos'}) + ' WAT' +
+      (entry.code ? '\nIssue: ' + entry.code : '')).join('\n\n');
+    return this.reply(chat, '🔔 PLATFORM ALERT DELIVERY MONITOR\n\n' + summary +
+      '\n\nFailed and waiting alerts\n' + (lines || 'No failed or waiting alerts on this page.') +
+      '\n\nAccepted means the messaging service accepted the message, not that the recipient read it.',
+      [
+        ...rows.slice(0,10).filter(entry => entry.state === 'dead').map(entry =>
+          this.choice(user, 'retryAlert', { id: entry.id }, 'Retry ' + entry.orderNumber + ' · ' + entry.channel)),
+        ...(offset ? [row('⬅️ Previous','adminAlerts:' + Math.max(0,offset-10))] : []),
+        ...(rows.length > 10 ? [row('Next ➡️','adminAlerts:' + (offset+10))] : []),
+        row('🔄 Refresh','adminAlerts:' + offset), row('🔐 Admin station','admin')
       ]);
   }
   async adminShops(user, chat, offset = 0) {
@@ -571,7 +606,7 @@ export class SellerTools {
     const adminOperations = new Set([
       'admin','adminShops','adminShop','adminOpenShop','billingAdmin','billingReceipts','billingReview','billingVerify',
       'billingReject','billingRejectConfirm','billingApprove','billingGifts','billingGiftFor','billingGiftConfirm',
-      'billingBank','billingEnable','billingEnableConfirm','billingFreePilotInvite','billingFreePilots','billingFreePilotRevoke','billingFreePilotRevokeConfirm','adminAutoToggle','vendors'
+      'billingBank','billingEnable','billingEnableConfirm','adminAlerts','billingFreePilotInvite','billingFreePilots','billingFreePilotRevoke','billingFreePilotRevokeConfirm','adminAutoToggle','vendors'
     ]);
     const adminAction = toolAction && adminOperations.has(action.slice('tools:'.length).split(':')[0]);
     if (user !== this.owner && (adminCommand || adminAction)) {
@@ -702,6 +737,7 @@ export class SellerTools {
       else if (operation === 'feed') await this.feed(user, chat, key);
       else if (operation === 'plans') await this.plans(user, chat);
       else if (operation === 'admin') await this.admin(user, chat);
+      else if (operation === 'adminAlerts') await this.adminAlerts(user, chat, /^\\d{1,5}$/.test(key || '') ? Number(key) : 0);
       else if (operation === 'adminShops') await this.adminShops(user, chat, /^\d{1,5}$/.test(key || '') ? Number(key) : 0);
       else if (operation === 'adminShop') await this.adminShop(user,chat,key);
       else if (operation === 'adminOpenShop') {
@@ -730,6 +766,11 @@ export class SellerTools {
           await this.openShop(user, chat, operation, shop);
         } else if (operation === 'readyLabels' || operation === 'readyLabelsWa') {
           await this.readyLabels(user, chat, value.shopId, operation === 'readyLabelsWa' ? 'whatsapp' : 'telegram');
+        } else if (operation === 'retryAlert') {
+          if (!this.store.retryAlert(user, value.id, this.owner)) throw Error('This alert is no longer retryable, or you do not have permission to retry it.');
+          this.links.delete(key);
+          this.record(user, undefined, 'Failed alert manually queued for retry', value.id);
+          await this.reply(chat, 'Retry queued. The normal delivery worker will attempt this alert and update its delivery history.', [home]);
         } else if (operation === 'resolveOperation') {
           const record=this.store.db.prepare('SELECT body FROM write_operations WHERE id=?').get(value.id);
           const event=record&&JSON.parse(this.store.unseal(record.body));
