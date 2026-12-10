@@ -100,13 +100,31 @@ export async function getOrderItemsRaw(vendorId, orderId) {
 
 export async function getOrderItems(vendorId, orderId) {
   const data = await getOrderItemsRaw(vendorId, orderId);
-  // Jumia's documented response is { orderId, orderNumber, items: [...] }.
-  // Also tolerate wrapper variants returned by some Vendor Center accounts.
-  if (Array.isArray(data?.items)) return data.items;
-  if (Array.isArray(data?.order?.items)) return data.order.items;
-  if (Array.isArray(data?.data?.order?.items)) return data.data.order.items;
-  if (Array.isArray(data?.orders)) return data.orders.flatMap(order => Array.isArray(order?.items) ? order.items : []);
-  return extractArray(data, ['items', 'orderItems', 'results']);
+
+  // Jumia can return either a single order object or an array containing
+  // order objects. In both cases the actual order items are nested in
+  // each order's "items" property.
+  const flattenOrders = value => {
+    if (Array.isArray(value)) {
+      return value.flatMap(entry => {
+        if (Array.isArray(entry?.items)) return entry.items;
+        if (Array.isArray(entry?.order?.items)) return entry.order.items;
+        // Also accept endpoints/accounts that return item objects directly.
+        return entry && (entry.id || entry.order_item_id || entry.orderItemId) ? [entry] : [];
+      });
+    }
+    if (!value || typeof value !== 'object') return [];
+    if (Array.isArray(value.items)) return value.items;
+    if (Array.isArray(value.order?.items)) return value.order.items;
+    if (Array.isArray(value.orders)) return flattenOrders(value.orders);
+    if (Array.isArray(value.orderItems)) return value.orderItems;
+    if (Array.isArray(value.results)) return flattenOrders(value.results);
+    if (value.data && value.data !== value) return flattenOrders(value.data);
+    if (value.result && value.result !== value) return flattenOrders(value.result);
+    return [];
+  };
+
+  return flattenOrders(data);
 }
 
 export async function getShipmentProviders(vendorId, orderItemIds) {
