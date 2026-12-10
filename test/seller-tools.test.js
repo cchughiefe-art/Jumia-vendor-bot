@@ -130,7 +130,7 @@ test('product search offers its photo on demand and current stock, then submits 
   assert.equal(f.feeds.length, 0);
   await f.tools.handle(user, user, '', confirmation);
   await f.tools.handle(user, user, '', confirmation);
-  assert.equal(f.feeds.length, 1);
+  assert.equal(f.feeds.length, 1, JSON.stringify({ replies: f.replies.map(entry => entry.text), feeds: f.feeds, flow: f.tools.flows.get(user), confirmation: f.store.get('sellerToolLink:' + confirmation.split(':').at(-1)) }));
   assert.deepEqual(f.feeds[0], ['stock', { id: variantId, sellerSku: 'GLASS', stock: 10 }]);
   assert.equal(f.store.get('toolFeed:' + feedId).user, user);
 });
