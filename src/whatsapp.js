@@ -2,7 +2,6 @@ import {apkRequest,apkDocument,isApkSender,saveApk} from './apk-download.js';
 import {resolve} from 'node:path';
 import makeWASocket, { initAuthCreds, BufferJSON, proto, Browsers, DisconnectReason, jidNormalizedUser } from '@whiskeysockets/baileys';
 import pino from 'pino';
-import qrTerminal from 'qrcode-terminal';
 
 const filteredConsoles = new WeakSet();
 export function redactSignalSessionLogs(target = console) {
@@ -64,7 +63,9 @@ export class WhatsApp {
             pairingRequested = true;
             const code = await sock.requestPairingCode(this.config.pairingPhone);
             console.log('WhatsApp pairing code (local setup only):', code);
-          } else if (!this.config.pairingPhone) qrTerminal.generate(update.qr, { small: true });
+          } else if (!this.config.pairingPhone) {
+            console.error('WhatsApp is not linked. Set PAIRING_PHONE to your international phone number using digits only, then restart. QR-code linking is disabled.');
+          }
         }
         if (update.connection === 'open') { this.online = true; this.backoff = 1000; console.log('WhatsApp connected'); }
         if (update.connection === 'close') {
