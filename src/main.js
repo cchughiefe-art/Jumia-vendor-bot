@@ -145,6 +145,7 @@ async function deliverTelegramReplies() {
   try {
     for(let pass=0;pass<20;pass++) {
       const due=store.pendingReplies();if(!due.length)break;
+      const refreshDashboardChats = new Set();
       await Promise.allSettled(due.map(row=>telegramReplyWorkers.submit(row.tenant,async()=>{
         if(row.body._menu&&row.body._menuAccess!==telegramPanels.access(row.tenant)){store.replyDone(row.id);return;}
         if (!store.orderReplyAuthorized(row.id, row.body.chat_id)) { store.cancelOrderReply(row.id); sellerTools.billing.releaseIfTerminal('telegram:'+row.id); return; }
@@ -177,11 +178,20 @@ async function deliverTelegramReplies() {
             }
             store.replyDone(row.id);sellerTools.billing.finish(billing);
           });
-          operations.success('telegramDelivery');if(/^(New|Recovered) Jumia order/.test(row.body.text))console.log('Telegram order alert accepted');
-          if(/^(❌ Jumia order cancellation|Jumia order update)/.test(row.body.text))console.log('Telegram order-status update accepted');
+          operations.success('telegramDelivery');
+          if (/^(New|Recovered) Jumia order|^(❌ Jumia order cancellation|Jumia order update)/.test(row.body.text)) {
+            refreshDashboardChats.add(String(row.tenant));
+            if (/^(New|Recovered) Jumia order/.test(row.body.text)) console.log('Telegram order alert accepted');
+            else console.log('Telegram order-status update accepted');
+          }
         }
         catch(error){store.replyFailed(row.id,error.status);sellerTools.billing.releaseIfTerminal('telegram:'+row.id);operations.fail('telegramDelivery',error);}
       })));
+      // Put a fresh dashboard after delivered order notifications so it remains
+      // at the bottom of the chat. Telegram cannot move an existing message.
+      for (const chat of refreshDashboardChats) {
+        await telegramReply(chat, homeText, startMenu);
+      }
     }
   } finally {deliveringReplies=false;}
 }
@@ -973,15 +983,8 @@ async function scanSellerAlerts() {
             store.transaction(() => {
               if (!store.get(telegramSeen)) {
                 const characters = Array.from(text);
-                for (let offset = 0; offset < characters.length; offset += 1800) {
-                  const end = Math.min(offset + 1800, characters.length);
-                  const finalPart = end >= characters.length;
-                  store.queueOrderReply({
-                    chat_id: shop.owner,
-                    text: characters.slice(offset, end).join(''),
-                    ...(finalPart ? { reply_markup: { inline_keyboard: [[{ text: '🏠 Dashboard', callback_data: 'home:menu' }]] } } : {})
-                  }, id, shop.owner, order.number || order.id, {orderId:order.id,createdAt:order.createdAt});
-                }
+                for (let offset = 0; offset < characters.length; offset += 1800)
+                  store.queueOrderReply({ chat_id: shop.owner, text: characters.slice(offset, offset + 1800).join('') }, id, shop.owner, order.number || order.id, {orderId:order.id,createdAt:order.createdAt});
                 store.set(telegramSeen, true);
                 diagnostic.telegramQueued++;
               }
