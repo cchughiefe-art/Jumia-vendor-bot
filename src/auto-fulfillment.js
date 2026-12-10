@@ -23,7 +23,37 @@ export class AutoFulfillment {
   }
   labelsKey(job) { return 'autoLabels:'+job.shopId+':'+job.orderId; }
   key(shopId,orderId) { return 'autoJob:'+shopId+':'+orderId; }
-  destination(shop) { return this.store.get('sellerAlert:account:'+shop.owner)?.jid || this.store.get('sellerAlert:'+shop.id)?.jid; }
+  destination(shop) {
+    return this.store.get('sellerAlert:account:'+shop.owner)?.jid ||
+      this.store.get('sellerAlert:'+shop.id)?.jid || (this.t.telegram ? 'telegram:'+shop.owner : undefined);
+  }
+  isTelegramDestination(value) { return /^telegram:[1-9]\\d*$/.test(String(value||'')); }
+  async sendTelegramOrder(job,shop,items) {
+    const lines=items.map(item=>[
+      item.product?.name||'Product name not provided',
+      'Variant: '+(item.product?.variation||'Not provided'),
+      'Seller SKU: '+(item.product?.sellerSku||'Not provided'),
+      'Quantity: '+(item.quantity??1),
+      'Paid price: '+(item.paidPriceLocal??item.paidPrice??'Not provided')
+    ].join('\\n'));
+    await this.t.telegram('sendMessage',{chat_id:job.owner,text:'🛒 New Jumia order #'+job.number+'\\nShop: '+shop.name+'\\n\\n'+lines.join('\\n\\n')+'\\n\\nAutomatic fulfilment is checking the saved hub. Please physically pack the goods and deliver them to the hub.'});
+    const sent=new Set();
+    for(const item of items){
+      const raw=item.product?.imageUrl;
+      if(typeof raw!=='string')continue;
+      let url;try{url=new URL(raw);}catch{continue;}
+      if(url.protocol!=='https:'||url.username||url.password||url.port||!/(?:^|\\.)jumia\\.is$/i.test(url.hostname)||sent.has(url.href))continue;
+      sent.add(url.href);
+      await this.t.telegram('sendPhoto',{chat_id:job.owner,photo:url.href,caption:[item.product?.name,item.product?.variation,item.product?.sellerSku].filter(Boolean).join(' · ').slice(0,900)});
+    }
+  }
+  async sendTelegramLabel(job,shop,config,label,cached) {
+    const form=new FormData();
+    form.append('chat_id',String(job.owner));
+    form.append('document',new Blob([Buffer.from(cached.pdf,'base64')],{type:'application/pdf'}),String(label.tracking).replace(/[^a-z0-9_-]/gi,'').slice(0,80)+'-shipping-label.pdf');
+    form.append('caption',(shop.name+'\\nOrder '+job.number+' · Ready to Ship\\nHub: '+config.hub.name+'\\nTracking: '+label.tracking+'\\nPack the goods and take them to this hub.').slice(0,1000));
+    await this.t.telegram('sendDocument',form);
+  }
   configured(shop,config=this.store.get('autoFulfillment:'+shop.id)) {
     return Boolean(config?.enabled&&config.owner===shop.owner&&config.credentialKey===shop.credentialKey&&config.jid===this.destination(shop)&&config.hub?.id===this.store.get('dropoff:'+shop.id)?.id);
   }
@@ -60,9 +90,9 @@ export class AutoFulfillment {
     if(!id&&shops.length!==1)return this.t.reply(chat,'Automatic fulfilment\nChoose your shop.'+(!shops.length?' Connect Jumia first.':''),[
       ...shops.map(s=>this.t.choice(user,'autoShop',{shopId:s.id},s.name)),...(!shops.length?[button('Connect Jumia','connect')]:[]),button('⬅️ Back','settings'),home]);
     const shop=await this.owned(user,id||shops[0].id),config=this.store.get('autoFulfillment:'+shop.id),hub=this.store.get('dropoff:'+shop.id);
-    const enabled=this.configured(shop,config);
-    return this.t.reply(chat,shop.name+'\nAutomatic fulfilment: '+(enabled?'ON':'OFF')+'\nDefault hub: '+(hub?.name||'Not selected')+'\nWhatsApp: '+(this.destination(shop)?'Verified':'Not linked')+
-      '\n\nFor new pending dropship orders: WhatsApp details + available product images → pack in Jumia → Ready to Ship → original PDF labels on WhatsApp. Existing orders are not automatically processed. Physically pack and deliver the goods yourself.\n\nIf a hub is unavailable or a write is unconfirmed, the bot stops that order for review rather than choosing another hub or repeating it.',[
+    const enabled=this.configured(shop,config),destination=this.destination(shop);
+    return this.t.reply(chat,shop.name+'\\nAutomatic fulfilment: '+(enabled?'ON':'OFF')+'\\nDefault hub: '+(hub?.name||'Not selected')+'\\nDelivery: '+(this.isTelegramDestination(destination)?'Telegram':destination?'WhatsApp verified':'Telegram')+
+      '\\n\\nFor new pending dropship orders: order details + available product images → pack in Jumia → Ready to Ship → original PDF labels delivered here. Existing orders are not automatically processed. Physically pack and deliver the goods yourself.\\n\\nIf a hub is unavailable or a write is unconfirmed, the bot stops that order for review rather than choosing another hub or repeating it.',[
       this.t.choice(user,'autoHub',{shopId:shop.id},'Choose / change default hub'),
       this.t.choice(user,enabled?'autoOff':'autoReview',{shopId:shop.id},enabled?'Pause automatic fulfilment':'Review enabling'),
       this.t.choice(user,'autoStatus',{shopId:shop.id},'Processing history'),button('⬅️ Back','settings'),home]);
@@ -126,9 +156,9 @@ export class AutoFulfillment {
     }else if(op==='autoReview'){
       const hub=this.store.get('dropoff:'+shop.id),jid=this.destination(shop);
       if(!hub||!uuid.test(hub.id))throw Error('Choose your default hub first.');
-      if(!jid)throw Error('Link and verify your WhatsApp number first in Settings → WhatsApp alerts.');
+      if(!jid)throw Error('Telegram delivery is unavailable.');
       if(this.t.writeError(user))throw Error(this.t.writeError(user));
-      await this.t.reply(chat,'Enable automatic fulfilment for '+shop.name+'?\nHub: '+hub.name+'\nWhatsApp ending '+jid.split('@')[0].slice(-4)+
+      await this.t.reply(chat,'Enable automatic fulfilment for '+shop.name+'?\nHub: '+hub.name+'\nDelivery: '+(this.isTelegramDestination(jid)?'Telegram':'WhatsApp ending '+jid.split('@')[0].slice(-4))+
         '\n\nOnly orders created after confirmation will be processed. New-order details and available images are sent first. Jumia packing and Ready to Ship then run without asking for each order, followed by the shipping-label PDFs. This does not mark an order Shipped. You must physically pack it and deliver it to the hub.',[
         this.t.choice(user,'autoEnable',{shopId:shop.id,hub,jid},'Enable for future orders'),this.t.choice(user,'autoShop',{shopId:shop.id},'⬅️ Back'),home]);
     }else if(op==='autoEnable'){
@@ -237,7 +267,14 @@ export class AutoFulfillment {
       return;
     }
     const {shop,config,api}=context;
-    if(!this.t.wa?.online||!job.alertSent||job.photos.some(p=>!job.sentPhotos.includes(p))){
+    if(this.isTelegramDestination(job.jid)){
+      if(!job.alertSent){
+        if(job.alertAttempted)return this.review(job,'Telegram delivery was interrupted after an uncertain send. Check the chat before manually continuing.');
+        job.alertAttempted=true;this.save(job);
+        try{await this.sendTelegramOrder(job,shop,await this.items(api,job.orderId,job.shopId));job.alertSent=true;job.photos=[];this.save(job);}
+        catch{return this.review(job,'The Telegram order details or product images could not be confirmed. Check the chat before manually continuing.');}
+      }
+    }else if(!this.t.wa?.online||!job.alertSent||job.photos.some(p=>!job.sentPhotos.includes(p))){
       if(this.now()-job.created>300000&&!job.waitAlerted){job.waitAlerted=true;this.save(job);this.notifyAdmin(job,'The vendor order alert or product images are still waiting for WhatsApp acceptance.','retry');}
       return;
     }
@@ -296,11 +333,11 @@ export class AutoFulfillment {
         this.access(job);
         const cached=this.store.get(this.labelsKey(job))?.find(l=>l.tracking===label.tracking);
         if(!cached?.pdf)throw Error('Saved label is unavailable. Open Orders to download it manually.');
-        await this.t.wa.sendDocument(Buffer.from(cached.pdf,'base64'),String(label.tracking).replace(/[^a-z0-9_-]/gi,'').slice(0,80)+'-shipping-label.pdf',shop.name+'\nOrder '+job.number+' · Ready to Ship\nHub: '+config.hub.name+'\nTracking: '+label.tracking+'\nPack the goods and take them to this hub.',job.jid);
+        if(this.isTelegramDestination(job.jid))await this.sendTelegramLabel(job,shop,config,label,cached);else await this.t.wa.sendDocument(Buffer.from(cached.pdf,'base64'),String(label.tracking).replace(/[^a-z0-9_-]/gi,'').slice(0,80)+'-shipping-label.pdf',shop.name+'\nOrder '+job.number+' · Ready to Ship\nHub: '+config.hub.name+'\nTracking: '+label.tracking+'\nPack the goods and take them to this hub.',job.jid);
         this.access(job);
         this.store.transaction(()=>{label.sent=true;this.save(job);const remaining=(this.store.get(this.labelsKey(job))||[]).filter(l=>l.tracking!==label.tracking);if(remaining.length)this.store.set(this.labelsKey(job),remaining);else this.store.remove(this.labelsKey(job));});
       }
-      job.phase='done';delete job.labels;this.store.remove(this.labelsKey(job));this.save(job);this.t.record(job.owner,job.shopId,'Automatic Ready to Ship and WhatsApp labels',job.number);
+      job.phase='done';delete job.labels;this.store.remove(this.labelsKey(job));this.save(job);this.t.record(job.owner,job.shopId,'Automatic Ready to Ship and shipping labels',job.number);
     }
   }
   async attempt(snapshot) {
