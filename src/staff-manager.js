@@ -2,12 +2,9 @@ import {randomBytes} from 'node:crypto';
 const roles={viewer:'View only',packing:'Packing and Ready to Ship'};
 const home=[{text:'🏠 Dashboard',callback_data:'tools:home'}];
 export class StaffManager {
-  constructor(tools){this.tools=tools;this.links=new Map();}
+  constructor(tools){this.tools=tools;}
   button(user,label,kind,value={}){
-    for(const [id,entry]of this.links)if(entry.expires<=Date.now())this.links.delete(id);
-    while(this.links.size>=2000)this.links.delete(this.links.keys().next().value);
-    const id=randomBytes(12).toString('hex');this.links.set(id,{user,kind,value,expires:Date.now()+600000});
-    return [{text:label.slice(0,60),callback_data:'tools:staffAdmin:'+id}];
+    return this.tools.choice(user,'staffAdmin',{kind,value,expires:Date.now()+600000},label);
   }
   async owned(user){return (await this.tools.shops(user)).filter(shop=>shop.owner===user||user===this.tools.owner);}
   name(id){const profile=this.tools.store.get('vendorProgress:'+id);return [profile?.firstName,profile?.lastName].filter(Boolean).join(' ')||id;}
@@ -83,18 +80,18 @@ export class StaffManager {
   async handle(user,chat,key){
     if(String(chat)!==String(user))throw Error('Use staff management in your private bot chat.');
     if(!key)return this.overview(user,chat);
-    const link=this.links.get(key);if(!link||link.user!==user||link.expires<=Date.now())throw Error('This staff screen expired. Open Settings → Staff access again.');
-    const {kind,value}=link;
+    const link=this.tools.getLink(key);if(!link||link.user!==user||link.kind!=='staffAdmin'||link.value?.expires<=Date.now()){if(link)this.tools.deleteLink(key);throw Error('This staff screen expired. Open Settings → Staff access again.');}
+    const {kind,value}=link.value;
     if(kind==='list')return this.overview(user,chat,value.page||0);
     if(kind==='person')return this.person(user,chat,value.id);
     if(kind==='invites')return this.invites(user,chat,value.page||0);
     if(kind==='cancelInvite'){
       const invite=this.tools.store.get(value.key);if(invite?.owner!==user)throw Error('This invitation is no longer available.');
-      this.tools.store.remove(value.key);this.links.delete(key);return this.invites(user,chat);
+      this.tools.store.remove(value.key);this.tools.deleteLink(key);return this.invites(user,chat);
     }
     if(kind==='new'||kind==='edit'||kind==='remove'){const draft=await this.draft(user,value.id,kind==='remove');return kind==='remove'?this.review(user,chat,draft):this.select(user,chat,draft);}
     const draft={...value.draft,selected:[...value.draft.selected]};
-    if(kind==='confirm'){this.links.delete(key);return this.save(user,chat,draft);}
+    if(kind==='confirm'){this.tools.deleteLink(key);return this.save(user,chat,draft);}
     if(kind==='review')return this.review(user,chat,draft);
     if(kind==='toggle')draft.selected=draft.selected.includes(value.shopId)?draft.selected.filter(id=>id!==value.shopId):[...draft.selected,value.shopId];
     if(kind==='page')draft.page=value.page;
