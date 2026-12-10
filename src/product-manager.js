@@ -40,7 +40,7 @@ export function attributeValue(attribute, input) {
 export class ProductManager {
   constructor(tools) { this.t = tools; this.busy = new Set(); this.searches = new Map(); }
   async shop(user, id, write = false) {
-    const shop = (await this.t.shops(user)).find(s => s.id === id && (!write || s.owner === user));
+    const shop = (await this.t.shops(user)).find(s => s.id === id && (!write || s.owner === user || user===this.t.owner));
     if (!shop) throw Error(write ? 'Only the shop owner can manage products.' : 'Shop access changed.');
     if (write && this.t.writeError(user)) throw Error(this.t.writeError(user));
     return shop;
@@ -83,7 +83,7 @@ export class ProductManager {
     return this.t.reply(chat, shop.name + '\nManage products', [
       this.t.choice(user, 'catalogList', { shopId: shop.id }, 'Browse products'),
       this.t.choice(user, 'search', shop.id, 'Search products'),
-      ...(shop.owner === user ? [this.t.choice(user, 'catalogNew', { shopId: shop.id }, 'Add a product'),
+      ...(shop.owner === user || user===this.t.owner ? [this.t.choice(user, 'catalogNew', { shopId: shop.id }, 'Add a product'),
         ...(saved?[this.t.choice(user, 'catalogResume', { shopId: shop.id },resumable?'Resume product draft':draft.submitted?'Check last product update':'Review uncertain submission')]:[])] : []),
       [{ text: 'Seller tools', callback_data: 'tools:home' }]
     ]);
@@ -162,7 +162,8 @@ export class ProductManager {
     try {
       const d=this.t.store.get(this.key(job.user));
       return d?.id===job.draft && d.step===job.step && d.lookup?.id===job.id && !d.attempted && d.expires>Date.now() &&
-        this.t.store.get('sellerShop:'+d.shopId)?.owner===job.user && (this.t.store.get('sellerMembership:'+job.user)||[]).includes('sellerShop:'+d.shopId);
+        (this.t.store.get('sellerShop:'+d.shopId)?.owner===job.user && (this.t.store.get('sellerMembership:'+job.user)||[]).includes('sellerShop:'+d.shopId)) ||
+        (job.user===this.t.owner && Boolean(this.t.store.get('sellerShop:'+d.shopId)));
     } catch {return false;}
   }
   async searchPages(job,api,budget) {
