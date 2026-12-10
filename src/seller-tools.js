@@ -9,6 +9,7 @@ import { apiDate } from './jumia.js';
 import { Billing, freeTrialOrders } from './billing.js';
 import { BillingUI } from './billing-ui.js';
 import { AutoFulfillment } from './auto-fulfillment.js';
+import { VendorGrowth } from './vendor-growth.js';
 
 const digest = text => createHash('sha256').update(text).digest('hex');
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -25,6 +26,7 @@ export class SellerTools {
     this.billingUI = new BillingUI(this);
     this.staffManager = new StaffManager(this);
     this.autoFulfillment = new AutoFulfillment(this);
+    this.growth = new VendorGrowth(this.store, this.owner);
     if (!this.store.get('serviceBillingMigrated')) {
       this.store.transaction(() => {
         for (const { k } of this.store.db.prepare("SELECT k FROM kv WHERE k LIKE 'sellerMembership:%'").all()) {
@@ -110,6 +112,7 @@ export class SellerTools {
     // The configured bot owner is the platform administrator, not a vendor awaiting onboarding.
     if (user === this.owner) return this.admin(user, chat);
     const shops = await this.shops(user);
+    this.growth.markConnected(user);
     if (!shops.length) return this.reply(chat, '🏪 Welcome to your seller dashboard\n\nConnect your first Jumia shop to manage orders and products here.\n\n'+(this.billing.account(user).freePilot?'Free pilot: no order charges or credit limit. Connect Jumia, link WhatsApp, then choose Automatic fulfilment in Settings.':'New vendors get '+freeTrialOrders+' free order alerts after connecting an eligible shop. One order covers Telegram and WhatsApp together. No payment needed to test.')+'\n\nThe demo uses sample data and does not change your store. The bot owner can see your Telegram profile, setup progress and last bot activity to help with onboarding.', [
       row('👀 Try the free demo', 'demo'), row('🔗 Connect my shop', 'connect'), row('💳 Free trial and pricing', 'billing'), row('💬 Get help', 'support')
     ]);
@@ -509,7 +512,27 @@ export class SellerTools {
         [...row('🩺 Platform health','health'), ...row('⚠️ Operations review','review')],
         [...row('👥 Global staff access','staffAdmin'), ...row('📊 Platform summary','summary')],
         row('🔔 Alert delivery monitor','adminAlerts:0'),
+        row('📈 Vendor growth & campaigns','adminGrowth'),
         row('🔄 Refresh admin station','admin')
+      ]);
+  }
+  async adminGrowth(user, chat) {
+    if (user !== this.owner) throw new Error('Only the platform administrator can view vendor growth.');
+    for (const channel of ['facebook','instagram','whatsapp','outreach']) this.growth.campaign(user, channel);
+    const data = this.growth.dashboard(user);
+    const campaignLines = data.campaigns.map(item => item.name + ': ' + item.registrations + ' registrations · ' + item.connected + ' connected\n' + item.url).join('\n\n');
+    const referralLines = data.referrals.map(item => item.vendor + ' · ' + item.qualified + ' qualified / ' + item.referrals + ' registrations · ' + item.rewardsPending + ' rewards pending' +
+      (item.disabled ? ' · disabled' : '\n' + item.url)).join('\n\n');
+    return this.reply(chat, '📈 VENDOR GROWTH\n\nRegistrations: ' + data.registrations +
+      '\nConnected Jumia vendors: ' + data.connected + '\nRegistration-to-shop conversion: ' + data.conversion + '%' +
+      '\nReferral rewards awaiting approval: ' + data.pendingRewards +
+      '\n\nCAMPAIGN LINKS\n' + (campaignLines || 'No campaigns yet.') +
+      '\n\nVENDOR REFERRALS\n' + (referralLines || 'No referral links yet.') +
+      '\n\nCreate a vendor referral with /growth_referral TELEGRAM_USER_ID. Only connected shop owners qualify. Reward approval is manual.',
+      [
+        ...data.referrals.filter(item => item.rewardsPending > 0 && !item.disabled).map(item =>
+          this.choice(user, 'growthReward', { code: item.code }, 'Approve 5 credits · ' + item.vendor)),
+        row('🔄 Refresh growth','adminGrowth'), row('🔐 Admin station','admin')
       ]);
   }
   async adminAlerts(user, chat, offset = 0) {
@@ -604,7 +627,7 @@ export class SellerTools {
     const toolAction = action.startsWith('tools:');
     const adminCommand = /^\/(plan_set|default_plan|grant_plan|reply_ticket|close_ticket|billing_bank)(?:\s|$)/.test(input);
     const adminOperations = new Set([
-      'admin','adminShops','adminShop','adminOpenShop','billingAdmin','billingReceipts','billingReview','billingVerify',
+      'admin','adminShops','adminShop','adminOpenShop','adminGrowth','growthReward','billingAdmin','billingReceipts','billingReview','billingVerify',
       'billingReject','billingRejectConfirm','billingApprove','billingGifts','billingGiftFor','billingGiftConfirm',
       'billingBank','billingEnable','billingEnableConfirm','adminAlerts','billingFreePilotInvite','billingFreePilots','billingFreePilotRevoke','billingFreePilotRevokeConfirm','adminAutoToggle','vendors'
     ]);
@@ -640,7 +663,7 @@ export class SellerTools {
         return true;
       }
       if (join) { await this.join(user, chat, join[1]); return true; }
-      if (newStart || dashboardNav) { if(input==='/cancel')this.cancel?.(user);await this.menu(user, chat); return true; }
+      if (newStart || dashboardNav) { if(input==='/cancel')this.cancel?.(user); const payload=input.match(/^\\/start(?:@\\w+)?\\s+([A-Za-z0-9_-]{1,64})$/)?.[1]||''; if(payload)this.growth.attributeStart(user,payload); await this.menu(user, chat); return true; }
       if (command) {
         if (command[1] === 'labels') await this.labelAction(user, chat, 'labels');
         else await this.command(user, chat, command[1], command[2] || '');
@@ -755,7 +778,7 @@ export class SellerTools {
         this.record(user,shop.id,enabled?'Platform admin resumed automatic fulfilment':'Platform admin paused automatic fulfilment');
         await this.adminShop(user,chat,shop.id);
       }
-      else if (operation === 'demo') await this.demo(chat, key);
+      else if (operation === 'growthReward') {\n          const invite=(this.store.get('growthReferrals')||{})[value.code];\n          if(!invite||invite.disabled||invite.rewardsPending<1)throw Error('No approved referral reward is pending.');\n          this.billing.grantGift(user,invite.vendor,5,randomUUID());\n          const referrals=this.store.get('growthReferrals')||{};referrals[value.code].rewardsPending--;this.store.set('growthReferrals',referrals);\n          this.record(user,null,'Approved vendor referral reward',invite.vendor+' · 5 credits');\n          await this.adminGrowth(user,chat);\n        }\n        else if (operation === 'demo') await this.demo(chat, key);
       else {
         const link = this.links.get(key);
         if (!link || link.user !== user || link.kind !== operation || link.expires <= Date.now()) throw new Error('This button expired. Open Seller tools again.');
@@ -804,7 +827,7 @@ export class SellerTools {
     return true;
   }
   async command(user, chat, name, argument) {
-    if (name === 'digest' || name === 'remind') {
+    if (name === 'growth_referral') {\n      const result=this.growth.referral(user,argument.trim());\n      return this.reply(chat,'Vendor referral link for '+argument.trim()+'\\n'+result.url+'\\nA reward becomes eligible only after a new vendor connects a Jumia shop.',[row('Vendor growth dashboard','adminGrowth'),home]);\n    }\n    if (name === 'growth_referral_off') {\n      this.growth.disableReferral(user,argument.trim());\n      return this.reply(chat,'Referral link disabled. Existing attribution and recorded referrals remain unchanged.',[row('Vendor growth dashboard','adminGrowth'),home]);\n    }\n    if (name === 'digest' || name === 'remind') {
       if (name === 'digest' && argument !== 'off' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(argument)) throw new Error('Use /digest HH:MM or /digest off, in Lagos time.');
       if (name === 'remind' && argument !== 'off' && (!/^\d{1,2}$/.test(argument) || Number(argument) < 1 || Number(argument) > 72)) throw new Error('Use /remind 1–72 or /remind off.');
       const settings = this.store.get('sellerSchedule:' + user) || {};
