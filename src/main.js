@@ -1620,9 +1620,23 @@ async function processTelegramUpdateBody(incoming) {
 async function executeTelegramJob(update) {
   if(c.closing)return;
   const id=update.update_id;
+  const incoming=update.callback_query?.message||update.message;
+  const actor=String((update.callback_query?.from||incoming?.from)?.id||'unknown');
+  const action=update.callback_query?.data||incoming?.text?.trim()||'callback';
+  console.log('Telegram worker started:',id,'actor:',actor,'action:',String(action).slice(0,80));
   store.updateState(id,'running');
-  try {await processTelegramUpdate(update);store.updateState(id,'done');}
-  catch(error) {store.updateState(id,'review');operations.fail('telegramWorker',error);const message=update.callback_query?.message||update.message;try{if(message?.chat?.id)await telegramReply(message.chat.id,'This action could not finish. Refresh the order or product and check Activity before submitting another change.');}catch{console.error('Worker recovery response could not be queued');}}
+  try {
+    await processTelegramUpdate(update);
+    store.updateState(id,'done');
+    console.log('Telegram worker completed:',id,'actor:',actor);
+  } catch(error) {
+    store.updateState(id,'review');
+    operations.fail('telegramWorker',error);
+    console.error('Telegram worker failed:',id,'actor:',actor,failureCode(error),String(error?.message||'').slice(0,180));
+    const message=update.callback_query?.message||update.message;
+    try{if(message?.chat?.id)await telegramReply(message.chat.id,'This action could not finish. Refresh the order or product and check Activity before submitting another change.');}
+    catch(replyError){console.error('Worker recovery response failed:',failureCode(replyError),String(replyError?.message||'').slice(0,180));}
+  }
 }
 async function pollTelegram() {
   let offset=store.get('telegramOffset');
@@ -1681,7 +1695,12 @@ async function pollTelegram() {
             if((store.get('intakeNotice:'+user)||0)<Date.now()-60000){store.set('intakeNotice:'+user,Date.now());store.replyQueued({chat_id:user,text:'Your earlier requests are still being processed, or you reached the request limit. This request was not accepted. Wait a minute and try again.'});}
             offset=update.update_id+1;store.set('telegramOffset',offset);continue;
           }
-          if(store.receiveUpdate(saved,user))telegramWorkers.submit(user,()=>executeTelegramJob(update)).catch(error=>operations.fail('telegramWorker',error));
+          if(store.receiveUpdate(saved,user)) {
+            console.log('Telegram update accepted:',update.update_id,'actor:',user);
+            telegramWorkers.submit(user,()=>executeTelegramJob(update)).catch(error=>{operations.fail('telegramWorker',error);console.error('Telegram worker could not be scheduled:',update.update_id,failureCode(error));});
+          } else {
+            console.log('Telegram update already recorded:',update.update_id,'actor:',user);
+          }
           offset=update.update_id+1;
         }
       } catch(error) {
