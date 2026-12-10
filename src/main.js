@@ -1172,8 +1172,11 @@ async function sellerDashboard(user, chat, action, args = []) {
   if (!operation || operation === 'shops' || operation === 'open') return telegramReply(chat, shop.name + '\nChoose what you want to manage.', [
     orderButton('Recent orders', 'seller:orders:' + shop.id),
     ...(role === 'owner' ? [
-      ...(shop.owner===user?[orderButton('Manage products', 'tools:catalog'),orderButton('Update stock','tools:search'),orderButton('WhatsApp alerts','seller:alerts:'+shop.id)]:[]),
-      orderButton('Staff access','tools:staff')
+      ...(shop.owner===user
+        ? [orderButton('Manage products','tools:catalog'),orderButton('Update stock','tools:search'),orderButton('WhatsApp alerts','seller:alerts:'+shop.id),orderButton('Staff access','tools:staff')]
+        : user===telegramOwner
+          ? [orderButton('Manage products','tools:catalog'),orderButton('Update stock','seller:stock:'+shop.id)]
+          : [])
     ] : []), orderButton('Seller tools', 'tools:home'), ...back
   ]);
   if (!['orders', 'page', 'item', 'photos', 'fulfill', 'watch', 'unwatch', 'stock', 'stageStock', 'confirmStock', 'stockStatus'].includes(operation)) return telegramReply(chat, 'Unknown shop action.', back);
