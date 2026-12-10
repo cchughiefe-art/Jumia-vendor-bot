@@ -837,8 +837,16 @@ export class SellerTools {
   }
   async command(user, chat, name, argument) {
     if (name === 'growth_referral') {
-      const result=this.growth.referral(user,argument.trim());\n      return this.reply(chat,'Vendor referral link for '+argument.trim()+'\\n'+result.url+'\\nA reward becomes eligible only after a new vendor connects a Jumia shop.',[row('Vendor growth dashboard','adminGrowth'),home]);\n    }\n    if (name === 'growth_referral_off') {
-      this.growth.disableReferral(user,argument.trim());\n      return this.reply(chat,'Referral link disabled. Existing attribution and recorded referrals remain unchanged.',[row('Vendor growth dashboard','adminGrowth'),home]);\n    }\n    if (name === 'digest' || name === 'remind') {
+      const vendor = argument.trim();
+      const result = this.growth.referral(user, vendor);
+      return this.reply(chat, 'Vendor referral link for ' + vendor + '\n' + result.url +
+        '\nA reward becomes eligible only after a new vendor connects a Jumia shop.', [row('Vendor growth dashboard', 'adminGrowth'), home]);
+    }
+    if (name === 'growth_referral_off') {
+      this.growth.disableReferral(user, argument.trim());
+      return this.reply(chat, 'Referral link disabled. Existing attribution and recorded referrals remain unchanged.', [row('Vendor growth dashboard', 'adminGrowth'), home]);
+    }
+    if (name === 'digest' || name === 'remind') {
       if (name === 'digest' && argument !== 'off' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(argument)) throw new Error('Use /digest HH:MM or /digest off, in Lagos time.');
       if (name === 'remind' && argument !== 'off' && (!/^\d{1,2}$/.test(argument) || Number(argument) < 1 || Number(argument) > 72)) throw new Error('Use /remind 1–72 or /remind off.');
       const settings = this.store.get('sellerSchedule:' + user) || {};
