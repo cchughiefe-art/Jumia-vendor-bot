@@ -33,6 +33,7 @@ test('seller tool button actions expire after 24 hours and are removed', t => {
   const id = f.tools.link('123', 'adminGrowth', {});
   const entry = f.store.get('sellerToolLink:' + id);
   f.store.set('sellerToolLink:' + id, { ...entry, expires: Date.now() - 1 });
+  f.tools.links.clear(); // Simulate a fresh process with no in-memory copy.
   assert.equal(f.tools.getLink(id), null);
   assert.equal(f.store.get('sellerToolLink:' + id), undefined);
 });
