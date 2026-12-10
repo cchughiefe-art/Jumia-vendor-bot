@@ -27,7 +27,7 @@ export class AutoFulfillment {
     return this.store.get('sellerAlert:account:'+shop.owner)?.jid ||
       this.store.get('sellerAlert:'+shop.id)?.jid || (this.t.telegram ? 'telegram:'+shop.owner : undefined);
   }
-  isTelegramDestination(value) { return /^telegram:[1-9]\\d*$/.test(String(value||'')); }
+  isTelegramDestination(value) { return /^telegram:[1-9]\d*$/.test(String(value||'')); }
   async sendTelegramOrder(job,shop,items) {
     const lines=items.map(item=>[
       item.product?.name||'Product name not provided',
@@ -35,14 +35,14 @@ export class AutoFulfillment {
       'Seller SKU: '+(item.product?.sellerSku||'Not provided'),
       'Quantity: '+(item.quantity??1),
       'Paid price: '+(item.paidPriceLocal??item.paidPrice??'Not provided')
-    ].join('\\n'));
-    await this.t.telegram('sendMessage',{chat_id:job.owner,text:'🛒 New Jumia order #'+job.number+'\\nShop: '+shop.name+'\\n\\n'+lines.join('\\n\\n')+'\\n\\nAutomatic fulfilment is checking the saved hub. Please physically pack the goods and deliver them to the hub.'});
+    ].join('\n'));
+    await this.t.telegram('sendMessage',{chat_id:job.owner,text:'🛒 New Jumia order #'+job.number+'\nShop: '+shop.name+'\n\n'+lines.join('\n\n')+'\n\nAutomatic fulfilment is checking the saved hub. Please physically pack the goods and deliver them to the hub.'});
     const sent=new Set();
     for(const item of items){
       const raw=item.product?.imageUrl;
       if(typeof raw!=='string')continue;
       let url;try{url=new URL(raw);}catch{continue;}
-      if(url.protocol!=='https:'||url.username||url.password||url.port||!/(?:^|\\.)jumia\\.is$/i.test(url.hostname)||sent.has(url.href))continue;
+      if(url.protocol!=='https:'||url.username||url.password||url.port||!/(?:^|\.)jumia\.is$/i.test(url.hostname)||sent.has(url.href))continue;
       sent.add(url.href);
       await this.t.telegram('sendPhoto',{chat_id:job.owner,photo:url.href,caption:[item.product?.name,item.product?.variation,item.product?.sellerSku].filter(Boolean).join(' · ').slice(0,900)});
     }
@@ -51,7 +51,7 @@ export class AutoFulfillment {
     const form=new FormData();
     form.append('chat_id',String(job.owner));
     form.append('document',new Blob([Buffer.from(cached.pdf,'base64')],{type:'application/pdf'}),String(label.tracking).replace(/[^a-z0-9_-]/gi,'').slice(0,80)+'-shipping-label.pdf');
-    form.append('caption',(shop.name+'\\nOrder '+job.number+' · Ready to Ship\\nHub: '+config.hub.name+'\\nTracking: '+label.tracking+'\\nPack the goods and take them to this hub.').slice(0,1000));
+    form.append('caption',(shop.name+'\nOrder '+job.number+' · Ready to Ship\nHub: '+config.hub.name+'\nTracking: '+label.tracking+'\nPack the goods and take them to this hub.').slice(0,1000));
     await this.t.telegram('sendDocument',form);
   }
   configured(shop,config=this.store.get('autoFulfillment:'+shop.id)) {
@@ -69,7 +69,7 @@ export class AutoFulfillment {
     const bot=await this.t.telegram('getMe',{});
     if(!/^[A-Za-z0-9_]{5,32}$/.test(bot?.username||''))throw Error('Could not read the bot name. Try creating the invitation again.');
     return this.t.reply(chat,'Private free-pilot invitation\n\nhttps://t.me/'+bot.username+'?start=freepilot_'+code+
-      '\n\nShare only with your tester. One vendor can use this link within seven days. His access will have no order charges or 20-alert limit. He will connect Jumia and verify WhatsApp himself. Automatic fulfilment needs his one-time hub selection and confirmation.',[button('Billing administration','billingAdmin'),home]);
+      '\n\nShare only with your tester. One vendor can use this link within seven days. His access will have no order charges or 20-alert limit. He will connect Jumia and use Telegram or link WhatsApp. Automatic fulfilment needs his one-time hub selection and confirmation.',[button('Billing administration','billingAdmin'),home]);
   }
   async redeem(user,chat,code) {
     const key='freePilotInvite:'+hash(code);
@@ -83,7 +83,7 @@ export class AutoFulfillment {
       }
     });
     await this.t.menu(user,chat);
-    return this.t.reply(chat,'Welcome to the free pilot. Your order alerts have no charges or credit limit.\n\n1. Connect Jumia.\n2. Settings → WhatsApp alerts: verify your number.\n3. Settings → Automatic fulfilment: choose your hub and enable it.\n\nNew orders will send details and available product images, become Ready to Ship using that hub, and send their shipping-label PDFs to WhatsApp. You still physically pack the goods and take them to the hub.',[button('Connect Jumia','connect'),button('Automatic fulfilment','autoSetup'),home]);
+    return this.t.reply(chat,'Welcome to the free pilot. Your order alerts have no charges or credit limit.\n\n1. Connect Jumia.\n2. Telegram receives order details and product images automatically.\n3. Settings → Automatic fulfilment: choose your hub and enable it.\n\nNew orders become Ready to Ship using that hub, and shipping-label PDFs are delivered here. You still physically pack the goods and take them to the hub.',[button('Connect Jumia','connect'),button('Automatic fulfilment','autoSetup'),home]);
   }
   async setup(user,chat,id) {
     const shops=(await this.t.shops(user)).filter(s=>s.owner===user);
@@ -91,8 +91,8 @@ export class AutoFulfillment {
       ...shops.map(s=>this.t.choice(user,'autoShop',{shopId:s.id},s.name)),...(!shops.length?[button('Connect Jumia','connect')]:[]),button('⬅️ Back','settings'),home]);
     const shop=await this.owned(user,id||shops[0].id),config=this.store.get('autoFulfillment:'+shop.id),hub=this.store.get('dropoff:'+shop.id);
     const enabled=this.configured(shop,config),destination=this.destination(shop);
-    return this.t.reply(chat,shop.name+'\\nAutomatic fulfilment: '+(enabled?'ON':'OFF')+'\\nDefault hub: '+(hub?.name||'Not selected')+'\\nDelivery: '+(this.isTelegramDestination(destination)?'Telegram':destination?'WhatsApp verified':'Telegram')+
-      '\\n\\nFor new pending dropship orders: order details + available product images → pack in Jumia → Ready to Ship → original PDF labels delivered here. Existing orders are not automatically processed. Physically pack and deliver the goods yourself.\\n\\nIf a hub is unavailable or a write is unconfirmed, the bot stops that order for review rather than choosing another hub or repeating it.',[
+    return this.t.reply(chat,shop.name+'\nAutomatic fulfilment: '+(enabled?'ON':'OFF')+'\nDefault hub: '+(hub?.name||'Not selected')+'\nDelivery: '+(this.isTelegramDestination(destination)?'Telegram':destination?'WhatsApp verified':'Telegram')+
+      '\n\nFor new pending dropship orders: order details + available product images → pack in Jumia → Ready to Ship → original PDF labels delivered here. Existing orders are not automatically processed. Physically pack and deliver the goods yourself.\n\nIf a hub is unavailable or a write is unconfirmed, the bot stops that order for review rather than choosing another hub or repeating it.',[
       this.t.choice(user,'autoHub',{shopId:shop.id},'Choose / change default hub'),
       this.t.choice(user,enabled?'autoOff':'autoReview',{shopId:shop.id},enabled?'Pause automatic fulfilment':'Review enabling'),
       this.t.choice(user,'autoStatus',{shopId:shop.id},'Processing history'),button('⬅️ Back','settings'),home]);
@@ -175,7 +175,7 @@ export class AutoFulfillment {
       this.t.record(user,shop.id,'Automatic fulfilment paused');await this.setup(user,chat,shop.id);
     }else if(op==='autoStatus'){
       const rows=this.jobs().filter(j=>j.shopId===shop.id&&j.owner===user).sort((a,b)=>b.created-a.created).slice(0,10);
-      await this.t.reply(chat,shop.name+'\nAutomatic fulfilment history\n\n'+(rows.map(j=>'Order '+j.number+' · '+({done:'Ready to Ship · labels accepted by WhatsApp',review:'Needs review',cancelled:'Stopped',waiting:'Waiting for WhatsApp alert and images'}[j.phase]||'Processing')+(j.issue?'\n'+j.issue:'')).join('\n\n')||'No future orders have entered this workflow yet.'),[this.t.choice(user,'autoStatus',{shopId:shop.id},'Refresh'),this.t.choice(user,'autoShop',{shopId:shop.id},'⬅️ Back'),home]);
+      await this.t.reply(chat,shop.name+'\nAutomatic fulfilment history\n\n'+(rows.map(j=>'Order '+j.number+' · '+({done:'Ready to Ship · shipping labels delivered',review:'Needs review',cancelled:'Stopped',waiting:'Waiting for order details and images'}[j.phase]||'Processing')+(j.issue?'\n'+j.issue:'')).join('\n\n')||'No future orders have entered this workflow yet.'),[this.t.choice(user,'autoStatus',{shopId:shop.id},'Refresh'),this.t.choice(user,'autoShop',{shopId:shop.id},'⬅️ Back'),home]);
     }else throw Error('Unknown automatic fulfilment action.');
     return true;
   }
@@ -197,7 +197,7 @@ export class AutoFulfillment {
     if(!photo.orderId||!photo.shopId)return;
     const job=this.store.get(this.key(photo.shopId,photo.orderId));
     if(!job||job.jid!==photo.jid||job.owner!==photo.owner||terminal.has(job.phase))return;
-    if(failed){this.review(job,'The product image could not be sent. Check WhatsApp and fulfil this order manually.');return;}
+    if(failed){this.review(job,'The product image could not be sent. Check the delivery channel and fulfil this order manually.');return;}
     job.sentPhotos=[...new Set([...job.sentPhotos,photo.photo])];this.save(job);
   }
   notifyAdmin(job,issue,kind='review',stage=job.phase) {
@@ -232,20 +232,24 @@ export class AutoFulfillment {
     }
   }
   async deliverAdminAlerts() {
-    if(!this.t.wa?.online||this.workers.adminRunning)return;
+    if(this.workers.adminRunning)return;
     const jid=this.store.get('sellerAlert:account:'+this.t.owner)?.jid||
       (/^\d{8,16}$/.test(this.t.config?.ownerPhone||'')?this.t.config.ownerPhone+'@s.whatsapp.net':undefined);
-    if(!/^\d{8,16}@s\.whatsapp\.net$/.test(jid||''))return;
+    const useWhatsApp=Boolean(this.t.wa?.online&&/^\d{8,16}@s\.whatsapp\.net$/.test(jid||''));
+    if(!useWhatsApp&&typeof this.t.telegram!=='function')return;
     this.workers.adminRunning=true;
     try{
-    let count=0;
-    for(const {k}of this.store.db.prepare("SELECT k FROM kv WHERE k LIKE 'autoAdminNotice:%' ORDER BY k").all()){
-      const notice=this.store.get(k);
-      if(notice?.user!==this.t.owner||notice.state!=='pending'||notice.retryAt>this.now())continue;
-      if(count++>=10)break;
-      try{await this.t.wa.send(notice.text,jid);this.store.set(k,{...notice,state:'sent',sentAt:this.now()});}
-      catch{const attempts=notice.attempts+1;this.store.set(k,{...notice,attempts,retryAt:this.now()+Math.min(300000,30000*2**Math.min(attempts,4))});}
-    }
+      let count=0;
+      for(const {k}of this.store.db.prepare("SELECT k FROM kv WHERE k LIKE 'autoAdminNotice:%' ORDER BY k").all()){
+        const notice=this.store.get(k);
+        if(notice?.user!==this.t.owner||notice.state!=='pending'||notice.retryAt>this.now())continue;
+        if(count++>=10)break;
+        try{
+          if(useWhatsApp)await this.t.wa.send(notice.text,jid);
+          else await this.t.telegram('sendMessage',{chat_id:this.t.owner,text:notice.text});
+          this.store.set(k,{...notice,state:'sent',sentAt:this.now()});
+        }catch{const attempts=notice.attempts+1;this.store.set(k,{...notice,attempts,retryAt:this.now()+Math.min(300000,30000*2**Math.min(attempts,4))});}
+      }
     }finally{this.workers.adminRunning=false;}
   }
   review(job,issue) {
@@ -275,7 +279,7 @@ export class AutoFulfillment {
         catch{return this.review(job,'The Telegram order details or product images could not be confirmed. Check the chat before manually continuing.');}
       }
     }else if(!this.t.wa?.online||!job.alertSent||job.photos.some(p=>!job.sentPhotos.includes(p))){
-      if(this.now()-job.created>300000&&!job.waitAlerted){job.waitAlerted=true;this.save(job);this.notifyAdmin(job,'The vendor order alert or product images are still waiting for WhatsApp acceptance.','retry');}
+      if(this.now()-job.created>300000&&!job.waitAlerted){job.waitAlerted=true;this.save(job);this.notifyAdmin(job,'The vendor order alert or product images are are still waiting for delivery acceptance.','retry');}
       return;
     }
     const read=async()=>{const items=await this.items(api,job.orderId,job.shopId);this.access(job);return items;};
@@ -352,7 +356,7 @@ export class AutoFulfillment {
     }catch{
       if(!exists())return; // Do not resurrect a deleted vendor's work.
       job.failures=(job.failures||0)+1;job.retryAt=this.now()+Math.min(300000,30000*2**Math.min(job.failures,4));this.save(job);
-      if(job.failures===5)this.notifyAdmin(job,'Jumia or WhatsApp could not complete the saved step after repeated attempts. Recovery will check it again.','retry');
+      if(job.failures===5)this.notifyAdmin(job,'Jumia or the delivery channel could not complete the saved step after repeated attempts. Recovery will check it again.','retry');
     }
   }
   async tick() {
