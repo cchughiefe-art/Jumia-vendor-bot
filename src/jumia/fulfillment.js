@@ -35,14 +35,27 @@ export async function fulfillOrder(vendorId, orderId, preferredHubId = null, tra
 
     const packResult = await packItems(vendorId, orderItemIds, selected.id, 'DROPOFF', trackingCode);
     const packErrors = packResult?.error?.packages || packResult?.error?.orderItems || packResult?.errors || [];
-    if (packErrors.length) return { ok: false, stage: 'pack', reason: packErrors.map(entry => entry.response?.message || entry.error || entry.message || 'An item could not be packed').join('; ') };
+    const packedPackages = packResult?.success?.packages || packResult?.data?.success?.packages || [];
+    const packedIds = packedPackages.map(entry => typeof entry.orderItems === 'string' ? entry.orderItems : entry.id).filter(Boolean);
+    const readyIds = packedIds.length ? packedIds : (packErrors.length ? [] : orderItemIds);
+    if (!readyIds.length) {
+      return { ok: false, stage: 'pack', reason: packErrors.map(entry => entry.response?.message || entry.error || entry.message || 'An item could not be packed').join('; ') || 'Jumia did not confirm that any items were packed' };
+    }
 
-    const readyResult = await markReadyToShip(vendorId, orderItemIds);
+    const readyResult = await markReadyToShip(vendorId, readyIds);
     const readyErrors = readyResult?.error?.orderItems || readyResult?.error?.packages || readyResult?.errors || [];
-    if (readyErrors.length) return { ok: false, stage: 'ready_to_ship', reason: readyErrors.map(entry => entry.response?.message || entry.message || 'An item could not be marked Ready to Ship').join('; ') };
+    const readySuccess = readyResult?.success?.packages || readyResult?.data?.success?.packages || [];
+    const readySuccessIds = readySuccess.map(entry => typeof entry.orderItems === 'string' ? entry.orderItems : entry.id).filter(Boolean);
+    const labelIds = readySuccessIds.length ? readySuccessIds : (readyErrors.length ? [] : readyIds);
+    if (!labelIds.length) {
+      return { ok: false, stage: 'ready_to_ship', reason: readyErrors.map(entry => entry.response?.message || entry.message || 'An item could not be marked Ready to Ship').join('; ') || 'Jumia did not confirm Ready to Ship' };
+    }
+    if (packErrors.length || readyErrors.length) {
+      return { ok: false, stage: 'partial', reason: 'Some items were processed, but Jumia returned item-level errors. Remaining pending items will be retried on the next scan.' };
+    }
     let label = null;
     try {
-      const labelResult = await printLabels(vendorId, orderItemIds);
+      const labelResult = await printLabels(vendorId, labelIds);
       const labels = labelResult?.success?.labels || labelResult?.labels || labelResult?.data?.labels || labelResult?.data || [];
       const first = Array.isArray(labels) ? labels[0] : null;
       const content = first?.label || first?.labelContent || first?.label_content || first?.content;
