@@ -501,9 +501,9 @@ export class SellerTools {
       '\nOpen support requests: ' + open + '\nQueued service notices: ' + this.store.db.prepare("SELECT COUNT(*) n FROM kv WHERE k LIKE 'serviceNotice:%' OR k LIKE 'supportNotice:%'").get().n +
       '\nPending owner notices: ' + this.store.db.prepare('SELECT COUNT(*) n FROM outbox').get().n + '\nWhatsApp: ' + (this.wa.online ? 'connected' : 'offline') +
       '\n\nPlatform-wide controls are restricted to the configured bot owner.', [
-        [row('👥 Vendor onboarding','vendors:all:0'), row('🏪 Shop directory','adminShops:0')],
-        [row('💳 Billing administration','billingAdmin'), row('🎫 Support inbox','tickets')],
-        [row('🩺 Platform health','health'), row('⚠️ Operations review','review')],
+        [...row('👥 Vendor onboarding','vendors:all:0'), ...row('🏪 Shop directory','adminShops:0')],
+        [...row('💳 Billing administration','billingAdmin'), ...row('🎫 Support inbox','tickets')],
+        [...row('🩺 Platform health','health'), ...row('⚠️ Operations review','review')],
         row('🔄 Refresh admin station','admin')
       ]);
   }
