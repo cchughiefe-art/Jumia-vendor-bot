@@ -79,7 +79,8 @@ export class StaffManager {
   async handle(user,chat,key){
     if(String(chat)!==String(user))throw Error('Use staff management in your private bot chat.');
     if(!key)return this.overview(user,chat);
-    const link=this.tools.getLink(key);if(!link||link.user!==user||link.kind!=='staffAdmin'||link.value?.expires<=Date.now()){if(link)this.tools.deleteLink(key);throw Error('This staff screen expired. Open Settings → Staff access again.');}
+    const link=this.tools.getLink(key);if(!link||link.user!==user||link.kind!=='staffAdmin')throw Error('This staff screen expired. Open Settings → Staff access again.');
+    if(link.value?.expires<=Date.now()){this.tools.deleteLink(key);throw Error('This staff screen expired. Open Settings → Staff access again.');}
     const {kind,value}=link.value;
     if(kind==='list')return this.overview(user,chat,value.page||0);
     if(kind==='person')return this.person(user,chat,value.id);
