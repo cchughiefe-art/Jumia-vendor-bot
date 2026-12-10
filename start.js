@@ -16,10 +16,8 @@ if (!fs.existsSync(botDir)) {
   execSync('git pull --ff-only origin main', { stdio: 'inherit', cwd: botDir });
 }
 
-// Always sync node_modules with package-lock.json. Checking only whether the
-// node_modules folder exists can leave required packages (such as pdf-lib) missing.
 console.log('📦 Installing exact locked dependencies...');
-execSync('npm ci --include=optional', { stdio: 'inherit', cwd: botDir });
+execSync('npm install --include=optional --no-audit --no-fund', { stdio: 'inherit', cwd: botDir });
 
 if (!fs.existsSync(path.join(botDir, '.env'))) {
   console.error('❌ .env was not found inside the Jumia-vendor-bot folder.');
@@ -34,14 +32,28 @@ const child = spawn(process.execPath, ['start.mjs'], {
   env: process.env
 });
 
+let stopping = false;
+let finished = false;
+
+function stopChild(signal) {
+  if (finished || stopping) return;
+  stopping = true;
+  console.log(`🛑 Forwarding ${signal} to the bot process...`);
+  if (child.exitCode === null && child.signalCode === null) {
+    child.kill(signal);
+  }
+}
+
+process.on('SIGINT', () => stopChild('SIGINT'));
+process.on('SIGTERM', () => stopChild('SIGTERM'));
+
 child.on('error', (error) => {
   console.error('❌ Could not launch the bot:', error);
-  process.exit(1);
+  process.exitCode = 1;
 });
+
 child.on('close', (code, signal) => {
-  if (signal) {
-    console.error(`Bot process stopped by signal ${signal}`);
-    process.exit(1);
-  }
-  process.exit(code ?? 1);
+  finished = true;
+  if (signal) console.log(`Bot process stopped by signal ${signal}`);
+  process.exitCode = code ?? (signal ? 1 : 0);
 });
