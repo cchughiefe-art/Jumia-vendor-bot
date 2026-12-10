@@ -1379,7 +1379,7 @@ async function processTelegramUpdateBody(incoming) {
           if (!store.acceptMessage('telegram:' + update.update_id)) continue;
           if(!owner){
             if(callback)await telegram('answerCallbackQuery',{callback_query_id:callback.id,text:'Platform administrator only.'}).catch(()=>{});
-            else await telegramReply(message.chat.id,'⛔ Vendor administration is restricted to the platform administrator.');
+            else await telegramReply(message.chat.id,'⛔ Only the bot owner can use vendor administration.');
             continue;
           }
           if (callback) await telegram('answerCallbackQuery', {callback_query_id:callback.id}).catch(()=>{});
