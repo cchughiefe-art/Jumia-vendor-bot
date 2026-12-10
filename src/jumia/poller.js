@@ -1,68 +1,74 @@
 import db from '../db.js';
-import { fetchRecentOrders } from './orders.js';
+import { fetchOrdersByStatus, getOrderItems } from './orders.js';
 import { fulfillOrder, fetchEligibleHubs } from './fulfillment.js';
-import { sendTelegramAlert, sendTelegramDocument, alertAdmin } from '../channels/telegram.js';
+import { sendTelegramAlert, sendTelegramDocument, sendTelegramHubOptions, alertAdmin } from '../channels/telegram.js';
 import { sendWhatsAppAlert } from '../channels/baileys.js';
 import { config } from '../config.js';
 
-export async function startPolling() { 
-  pollOnce(); 
-  setInterval(pollOnce, config.pollIntervalMinutes * 60_000); 
+export async function startPolling() {
+  await pollOnce();
+  setInterval(() => pollOnce().catch(error => console.error('[poller] cycle failed:', error.message)), config.pollIntervalMinutes * 60000);
 }
 
 async function pollOnce() {
-  const vendors = db.prepare("SELECT * FROM vendors WHERE active = 1").all();
-  
+  const vendors = db.prepare('SELECT * FROM vendors WHERE active = 1').all();
   for (const vendor of vendors) {
     try {
-      const orders = await fetchRecentOrders(vendor.id);
-      
+      const orders = await fetchOrdersByStatus(vendor.id, 'pending');
       for (const order of orders) {
         const orderId = order.id;
         if (!orderId) continue;
-        
-        // Check if we already processed this order
-        const seen = db.prepare('SELECT 1 FROM processed_orders WHERE vendor_id = ? AND order_id = ?').get(vendor.id, orderId);
-        if (seen) continue;
+        const items = await getOrderItems(vendor.id, orderId);
+        const pendingItems = items.filter(item => String(item.status || '').toUpperCase() === 'PENDING');
+        if (!pendingItems.length) continue;
 
-        const text = `🛒 New Jumia order #${order.number}\nAmount: ${order.total}`;
-        await sendTelegramAlert(vendor.id, text);
-        sendWhatsAppAlert(vendor, text);
-
-        if (vendor.auto_fulfill) {
-          if (!vendor.preferred_hub_id) {
-            try {
-              const hubResult = await fetchEligibleHubs(vendor.id, orderId);
-              if (hubResult.options.length) {
-                const list = hubResult.options.map((p, i) => `${i + 1}. ${p.name}`).join('\n');
-                await sendTelegramAlert(vendor.id, `📦 Order #${order.number} requires a hub.\nChoose one:\n\n${list}\n\nReply with a number.`);
-                db.prepare('UPDATE vendors SET pending_hub_options = ?, pending_hub_order_ids = ? WHERE id = ?').run(JSON.stringify(hubResult.options), JSON.stringify([orderId]), vendor.id);
-              } else { 
-                await sendTelegramAlert(vendor.id, `⚠️ No hubs eligible for order #${order.number}.`); 
-              }
-            } catch (e) { 
-              await sendTelegramAlert(vendor.id, `⚠️ Hub fetch failed for order #${order.number}: ${e.message}`); 
-            }
-          } else {
-            const result = await fulfillOrder(vendor.id, orderId);
-            if (result.ok) {
-              if (result.label) {
-                const buffer = Buffer.from(result.label.base64, 'base64');
-                await sendTelegramDocument(vendor.id, buffer, `label-${orderId}.pdf`, `📦 Order #${order.number} Label`);
-              }
-            } else {
-              await sendTelegramAlert(vendor.id, `⚠️ Auto-fulfill failed for order #${order.number}: ${result.reason}`);
-              await alertAdmin(`Vendor ${vendor.business_name} failed order ${order.number}: ${result.reason}`);
-            }
-          }
+        const notified = db.prepare('SELECT 1 FROM processed_orders WHERE vendor_id = ? AND order_id = ? AND channel = ?').get(vendor.id, orderId, 'telegram');
+        if (!notified) {
+          const message = '🛒 Pending Jumia order #' + order.number + '\nAmount: ' + order.total;
+          await sendTelegramAlert(vendor.id, message);
+          await sendWhatsAppAlert(vendor, message);
+          db.prepare('INSERT OR IGNORE INTO processed_orders (vendor_id, order_id, channel, notified_at) VALUES (?, ?, ?, ?)').run(vendor.id, orderId, 'telegram', new Date().toISOString());
         }
 
-        // Mark as processed to prevent duplicate alerts
-        db.prepare('INSERT OR IGNORE INTO processed_orders (vendor_id, order_id, channel, notified_at) VALUES (?, ?, ?, ?)').run(vendor.id, orderId, 'telegram', new Date().toISOString());
+        if (!vendor.auto_fulfill) continue;
+        const fulfilled = db.prepare('SELECT 1 FROM processed_orders WHERE vendor_id = ? AND order_id = ? AND channel = ?').get(vendor.id, orderId, 'autofulfill');
+        if (fulfilled) continue;
+
+        if (!vendor.preferred_hub_id) {
+          const prompted = db.prepare('SELECT 1 FROM processed_orders WHERE vendor_id = ? AND order_id = ? AND channel = ?').get(vendor.id, orderId, 'hub_prompt');
+          if (!prompted) {
+            try {
+              const hubs = await fetchEligibleHubs(vendor.id, orderId);
+              if (hubs.options.length) {
+                await sendTelegramHubOptions(vendor.id, orderId, hubs.options);
+                db.prepare('INSERT OR IGNORE INTO processed_orders (vendor_id, order_id, channel, notified_at) VALUES (?, ?, ?, ?)').run(vendor.id, orderId, 'hub_prompt', new Date().toISOString());
+              } else {
+                await sendTelegramAlert(vendor.id, '⚠️ Auto-fulfilment is waiting: no eligible hubs for order #' + order.number + '. The order remains pending.');
+              }
+            } catch (error) {
+              console.error('[poller] Hub lookup failed for ' + orderId + ':', error.message);
+            }
+          }
+          continue;
+        }
+
+        const result = await fulfillOrder(vendor.id, orderId);
+        if (result.ok) {
+          db.prepare('INSERT OR IGNORE INTO processed_orders (vendor_id, order_id, channel, notified_at) VALUES (?, ?, ?, ?)').run(vendor.id, orderId, 'autofulfill', new Date().toISOString());
+          if (result.label?.base64) {
+            const buffer = Buffer.from(result.label.base64, 'base64');
+            await sendTelegramDocument(vendor.id, buffer, 'label-' + orderId + '.pdf', '📦 Order #' + order.number + ' is Ready to Ship');
+          } else {
+            await sendTelegramAlert(vendor.id, '✅ Order #' + order.number + ' is Ready to Ship. Jumia did not return a printable label.');
+          }
+        } else {
+          await sendTelegramAlert(vendor.id, '⚠️ Auto-fulfilment paused for order #' + order.number + ' at ' + result.stage + ': ' + result.reason + '. The bot has not marked it complete.');
+          await alertAdmin('Vendor ' + vendor.business_name + ' auto-fulfilment issue for order ' + order.number + ': ' + result.reason);
+        }
       }
-      
-    } catch (err) { 
-      console.error(`[poller] ${vendor.id}:`, err.message); 
+    } catch (error) {
+      console.error('[poller] ' + vendor.id + ':', error.message);
+      await alertAdmin('Vendor ' + vendor.business_name + ': pending-order scan failed: ' + error.message);
     }
   }
 }
