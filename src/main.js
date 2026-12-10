@@ -1378,8 +1378,8 @@ async function processTelegramUpdateBody(incoming) {
         if ((!callback && /^\/vendors(?:@\w+)?$/.test(message.text?.trim() || '')) || callback?.data?.startsWith('tools:vendors')) {
           if (!store.acceptMessage('telegram:' + update.update_id)) continue;
           if(!owner){
-            if(callback)await telegram('answerCallbackQuery',{callback_query_id:callback.id,text:'Platform administrator only.'}).catch(()=>{});
-            else await telegramReply(message.chat.id,'⛔ Only the bot owner can use vendor administration.');
+            if(callback)await telegram('answerCallbackQuery',{callback_query_id:callback.id,text:'Only the bot owner can use vendor administration.'}).catch(()=>{});
+            await telegramReply(message.chat.id,'⛔ Only the bot owner can use vendor administration.');
             continue;
           }
           if (callback) await telegram('answerCallbackQuery', {callback_query_id:callback.id}).catch(()=>{});
