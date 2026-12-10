@@ -1857,7 +1857,7 @@ const sellerTools = new SellerTools({
   getApi: sellerShopApi, stock: readGlobalStock, photo: catalogPhoto,
   dashboard: sellerDashboard, begin: user => onboarding.begin(user), cancel:user=>onboarding.cancel(user), alerts: configureAccountAlerts
 });
-const bulkFulfillment=new BulkFulfillment({store,shops:user=>sellerTools.shops(user),getApi:sellerShopApi,writeError:user=>sellerTools.writeError(user),reply:telegramReply,providers:availableProviders,sendLabel:sendShippingLabel,record:(...args)=>sellerTools.record(...args)});
+const bulkFulfillment=new BulkFulfillment({store,owner:telegramOwner,shops:user=>sellerTools.shops(user),getApi:sellerShopApi,writeError:user=>sellerTools.writeError(user),reply:telegramReply,providers:availableProviders,sendLabel:sendShippingLabel,record:(...args)=>sellerTools.record(...args)});
 const cancellationAlerts=new CancellationAlerts({store,getApi:sellerShopApi,observe:observeShipment,shops:()=>store.db.prepare("SELECT k FROM kv WHERE k LIKE 'sellerShop:%'").all().map(row=>store.get(row.k))});
 
 async function recoverWriteFeeds() {
