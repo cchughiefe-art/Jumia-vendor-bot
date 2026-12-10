@@ -31,6 +31,10 @@ async function pollOnce() {
         }
 
         if (!vendor.auto_fulfill) continue;
+        const pendingDropshippingItems = pendingItems.filter(item =>
+          String(item.shipmentType || '').toLowerCase() === 'dropshipping' || item.isFulfilledByJumia === true
+        );
+        if (!pendingDropshippingItems.length) continue;
         const fulfilled = db.prepare('SELECT 1 FROM processed_orders WHERE vendor_id = ? AND order_id = ? AND channel = ?').get(vendor.id, orderId, 'autofulfill');
         if (fulfilled) continue;
 
