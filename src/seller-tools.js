@@ -528,9 +528,9 @@ export class SellerTools {
       '\nReferral rewards awaiting approval: ' + data.pendingRewards +
       '\n\nCAMPAIGN LINKS\n' + (campaignLines || 'No campaigns yet.') +
       '\n\nVENDOR REFERRALS\n' + (referralLines || 'No referral links yet.') +
-      '\n\nCreate a vendor referral with /growth_referral TELEGRAM_USER_ID. Only connected shop owners qualify. Reward approval is manual.',
+      '\n\nCreate a vendor referral with /growth_referral TELEGRAM_USER_ID. Only connected shop owners qualify. Reward approval is manual. Qualifying vendors receive 5 order credits once they are on credit billing.',
       [
-        ...data.referrals.filter(item => item.rewardsPending > 0 && !item.disabled).map(item =>
+        ...data.referrals.filter(item => item.rewardsPending > 0 && !item.disabled && this.billing.account(item.vendor).mode !== 'free').map(item =>
           this.choice(user, 'growthReward', { code: item.code }, 'Approve 5 credits · ' + item.vendor)),
         row('🔄 Refresh growth','adminGrowth'), row('🔐 Admin station','admin')
       ]);
