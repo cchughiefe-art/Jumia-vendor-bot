@@ -28,7 +28,7 @@ function fixture(t) {
     ownerApi: { async *pages() { yield [{ id: shopId, name: 'Owner shop' }]; } },
     getApi: () => api, stock: async () => currentStock, photo: () => 'https://ng.jumia.is/mock.jpg',
     reply: async (chat, text, buttons) => replies.push({ chat, text, buttons }),
-    telegram: async (method, body) => { network.push({ method, body }); return method === 'getMe' ? { username: 'TestJumiaBot' } : true; },
+    telegram: async (method, body) => { network.push({ method, body, trace: method === 'sendPhoto' ? new Error('sendPhoto call site').stack : undefined }); return method === 'getMe' ? { username: 'TestJumiaBot' } : true; },
     wa: { online: true, send: async (text, jid) => whatsapps.push({ text, jid }) },
     begin: person => replies.push({ begin: person }), alerts: async (person, chat, op, input) => {
       replies.push({ person, op, input });
@@ -122,7 +122,7 @@ test('product search offers its photo on demand and current stock, then submits 
   assert.match(f.replies.at(-1).text, /Current stock 3/);
   assert.equal(f.network.some(entry => entry.method === 'sendPhoto'), false);
   await f.tools.handle(user,user,'',button(f,'Product photo'));
-  assert.equal(f.network.filter(entry => entry.method === 'sendPhoto').length,1);
+  assert.equal(f.network.filter(entry => entry.method === 'sendPhoto').length,1, f.network.filter(entry => entry.method === 'sendPhoto').map(entry => entry.trace).join('\n--- duplicate sendPhoto ---\n'));
   await f.tools.handle(user, user, '', button(f, 'Change stock'));
   await f.tools.handle(user, user, '10');
   const confirmation = button(f, 'Confirm stock');
