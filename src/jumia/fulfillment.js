@@ -1,98 +1,55 @@
 import db from '../db.js';
 import { getOrderItems, getShipmentProviders, packItems, printLabels, markReadyToShip } from './orders.js';
 
-// === USER'S EXACT FIX APPLIED HERE ===
+const itemStatus = item => String(item.status || '').toUpperCase().replace(/[ -]/g, '_');
+const itemId = item => item.order_item_id || item.id;
+
 export async function fetchEligibleHubs(vendorId, orderId) {
   const items = await getOrderItems(vendorId, orderId);
-  const pendingItems = items.filter(i => (i.status || '').toUpperCase() === 'PENDING');
-
-  if (!pendingItems.length) {
-    return { dropshipping: false, options: [], error: 'No PENDING items found' };
-  }
-
-  const orderItemIds = pendingItems.map(i => i.id);
+  const pendingItems = items.filter(item => itemStatus(item) === 'PENDING');
+  if (!pendingItems.length) return { dropshipping: false, options: [], error: 'No PENDING items found' };
+  const orderItemIds = pendingItems.map(itemId).filter(Boolean);
   const providers = await getShipmentProviders(vendorId, orderItemIds);
-
-  if (!providers.length) {
-    return {
-      dropshipping: true,
-      options: [],
-      error: 'No hubs eligible for this order'
-    };
-  }
-
-  const options = providers.map(p => ({
-    id: p.id || p.name,
-    name: p.name || p.id,
-    trackingCodeRequired: p.trackingCodeRequired
-  }));
-
-  return { dropshipping: false, options };
+  if (!providers.length) return { dropshipping: true, options: [], error: 'Jumia returned no eligible shipment providers for the pending items' };
+  return { dropshipping: true, options: providers.map(provider => ({
+    id: provider.id, name: provider.name || provider.id, trackingCodeRequired: Boolean(provider.trackingCodeRequired)
+  })) };
 }
-// ===================================
 
 export async function fulfillOrder(vendorId, orderId, preferredHubId = null, trackingCode = null) {
   const vendor = db.prepare('SELECT * FROM vendors WHERE id = ?').get(vendorId);
-
+  if (!vendor) return { ok: false, stage: 'vendor', reason: 'Vendor account not found' };
   try {
     const items = await getOrderItems(vendorId, orderId);
-    const pendingItems = items.filter(i => (i.status || '').toUpperCase() === 'PENDING');
-    
-    if (!pendingItems.length) {
-      return { ok: false, stage: 'items', reason: 'No PENDING items' };
-    }
-
-    const orderItemIds = pendingItems.map(i => i.id);
+    const pendingItems = items.filter(item => itemStatus(item) === 'PENDING');
+    if (!pendingItems.length) return { ok: false, stage: 'items', reason: 'No PENDING items remain on this order' };
+    const orderItemIds = pendingItems.map(itemId).filter(Boolean);
+    if (!orderItemIds.length) return { ok: false, stage: 'items', reason: 'Jumia did not return order item IDs' };
     const providers = await getShipmentProviders(vendorId, orderItemIds);
-    
-    if (!providers.length) {
-      return { 
-        ok: false, 
-        stage: 'providers', 
-        reason: 'No hubs eligible for this order' 
-      };
-    }
+    if (!providers.length) return { ok: false, stage: 'providers', reason: 'No eligible Jumia shipment providers were returned' };
+    const requestedHub = preferredHubId || vendor.preferred_hub_id;
+    const selected = requestedHub ? providers.find(provider => provider.id === requestedHub) : providers[0];
+    if (requestedHub && !selected) return { ok: false, stage: 'providers', reason: 'The saved default hub is not eligible for this order. Choose an eligible hub in Settings.' };
+    if (!selected?.id) return { ok: false, stage: 'providers', reason: 'The selected shipment provider has no valid ID' };
+    if (selected.trackingCodeRequired && !trackingCode) return { ok: false, stage: 'tracking', reason: 'Tracking code is required for hub: ' + selected.name };
 
-    let shippingProvider = preferredHubId || vendor.preferred_hub_id;
-    
-    if (shippingProvider) {
-      const exists = providers.find(p => p.id === shippingProvider || p.name === shippingProvider);
-      if (!exists) shippingProvider = null;
-    }
-
-    if (!shippingProvider) {
-      shippingProvider = providers[0].name || providers[0].id;
-    }
-
-    const selected = providers.find(p => p.id === shippingProvider || p.name === shippingProvider);
-    if (selected?.trackingCodeRequired && !trackingCode) {
-      return {
-        ok: false,
-        stage: 'tracking',
-        reason: `Tracking code is required for hub: ${shippingProvider}`
-      };
-    }
-
-    await packItems(vendorId, orderItemIds, shippingProvider, 'DROPOFF', trackingCode);
-
-    let labelData = null;
-    try {
-      const labelRes = await printLabels(vendorId, orderItemIds);
-      const labels = labelRes?.labels || labelRes?.data || [];
-      if (labels.length > 0) {
-        labelData = {
-          base64: labels[0].labelContent || labels[0].label_content || labels[0].content,
-          trackingNo: labels[0].trackingNo || labels[0].tracking_no || trackingCode
-        };
-      }
-    } catch (e) {
-      console.log('Label error:', e.message);
-    }
+    const packResult = await packItems(vendorId, orderItemIds, selected.id, 'DROPOFF', trackingCode);
+    const packErrors = packResult?.error?.orderItems || packResult?.errors || [];
+    if (packErrors.length) return { ok: false, stage: 'pack', reason: packErrors.map(entry => entry.response?.message || entry.message || 'An item could not be packed').join('; ') };
 
     await markReadyToShip(vendorId, orderItemIds);
-    return { ok: true, label: labelData, hub: shippingProvider };
-
-  } catch (err) {
-    return { ok: false, stage: 'api', reason: err.message };
+    let label = null;
+    try {
+      const labelResult = await printLabels(vendorId, orderItemIds);
+      const labels = labelResult?.labels || labelResult?.data?.labels || labelResult?.data || [];
+      const first = Array.isArray(labels) ? labels[0] : null;
+      const content = first?.labelContent || first?.label_content || first?.content;
+      if (content) label = { base64: content, trackingNo: first.trackingNo || first.trackingNumber || first.tracking_no || trackingCode || null };
+    } catch (error) {
+      console.warn('[fulfillment] Label generation failed after Ready to Ship:', error.message);
+    }
+    return { ok: true, label, hub: selected.name, hubId: selected.id, orderItemIds };
+  } catch (error) {
+    return { ok: false, stage: 'api', reason: error.message };
   }
 }
