@@ -544,8 +544,8 @@ export class SellerTools {
       '\n\nAdmin inspection only. Credentials and private message contents are never displayed.',
       [
         [...row('🛒 Open shop operations','adminOpenShop:'+shop.id),...row('👤 Vendor onboarding','vendors:user:'+vendor+':all:0')],
-        [...row('👥 Staff access','staff:'+shop.id),...row('⚙️ Shop settings','dropoff:'+shop.id)],
-       [...row('🔌 Disconnect shop','disconnect:'+shop.id),...row('🔄 Refresh shop','adminShop:'+shop.id)],
+        [...this.choice(user,'staff',shop.id,'👥 Staff access'),...this.choice(user,'dropoff',shop.id,'⚙️ Shop settings')],
+       [...this.choice(user,'disconnect',shop.id,'🔌 Disconnect shop'),...row('🔄 Refresh shop','adminShop:'+shop.id)],
        row('⬅️ Shop directory','adminShops:0'),row('🔐 Admin station','admin')
       ]);
   }
@@ -708,7 +708,7 @@ export class SellerTools {
         if (!link || link.user !== user || link.kind !== operation || link.expires <= Date.now()) throw new Error('This button expired. Open Seller tools again.');
         const value = link.value;
         if (['catalog', 'search', 'orders', 'pending', 'ready', 'shipped', 'delivered', 'failed', 'cancelled', 'returned', 'staff', 'disconnect', 'dropoff'].includes(operation)) {
-          const shop = (await this.shops(user)).find(shop => shop.id === value && (!['staff', 'disconnect', 'dropoff'].includes(operation) || shop.owner === user));
+          const shop = (await this.shops(user)).find(shop => shop.id === value && (!['staff', 'disconnect', 'dropoff'].includes(operation) || shop.owner === user || user===this.owner));
           if (!shop) throw new Error('This shop is not available to your account.');
           await this.openShop(user, chat, operation, shop);
         } else if (operation === 'readyLabels' || operation === 'readyLabelsWa') {
@@ -721,8 +721,8 @@ export class SellerTools {
           this.store.endWrite(value.id,'reviewed',{resolution:user===this.owner?'Platform administrator reviewed remote state':'Seller reviewed remote state'});this.record(user,event.shopId,'Unconfirmed operation reviewed',value.id);
         } else if (operation.startsWith('catalog')) { await this.catalog.select(user, chat, operation, value);
         } else if (operation === 'clearDropoff') {
-          const shop = (await this.shops(user)).find(shop => shop.id === value && shop.owner === user);
-          if (!shop) throw new Error('Only the shop owner can change this setting.');
+          const shop = (await this.shops(user)).find(shop => shop.id === value && (shop.owner === user || user===this.owner));
+          if (!shop) throw new Error('Only the shop owner or platform administrator can change this setting.');
           this.store.remove('dropoff:' + value); await this.reply(chat, 'Saved centre cleared.', [home]);
         } else if (operation === 'product'||operation==='productPhoto') await this.product(user, chat, value,operation==='productPhoto');
         else if (operation === 'quantity') { this.flows.set(user, { kind: 'quantity', value, expires: Date.now() + 300000 }); await this.reply(chat, 'Send the new total stock for ' + value.label, [home]); }
