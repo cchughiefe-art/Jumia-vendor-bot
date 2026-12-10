@@ -166,7 +166,8 @@ async function deliverTelegramReplies() {
       const due=store.pendingReplies();if(!due.length)break;
       console.log('Telegram reply queue batch:',due.length,'ids:',due.map(row=>row.id).join(','));
       const refreshDashboardChats = new Set();
-      await Promise.allSettled(due.map(row=>telegramReplyWorkers.submit(row.tenant,async()=>{
+      const results=await Promise.allSettled(due.map(row=>telegramReplyWorkers.submit(row.tenant,async()=>{
+        console.log('Telegram reply worker entered:',row.id,'chat:',row.tenant,'attempts:',row.attempts||0);
         if(row.body._menu&&row.body._menuAccess!==telegramPanels.access(row.tenant)){console.error('Telegram menu reply discarded: access snapshot changed',row.id,'chat:',row.tenant);store.replyDone(row.id);return;}
         if (!store.orderReplyAuthorized(row.id, row.body.chat_id)) { console.error('Telegram reply cancelled by recipient authorization',row.id,'chat:',row.tenant);store.cancelOrderReply(row.id); sellerTools.billing.releaseIfTerminal('telegram:'+row.id); return; }
         const billing=sellerTools.billing.begin('telegram:'+row.id);if(!billing.allowed){console.error('Telegram reply parked by billing gate',row.id,'chat:',row.tenant);return;}
@@ -207,6 +208,12 @@ async function deliverTelegramReplies() {
         }
         catch(error){console.error('Telegram reply delivery failed:',row.id,'chat:',row.tenant,'method:',method,'code:',error.telegramCode||failureCode(error),'message:',String(error?.message||'').slice(0,160));store.replyFailed(row.id,error.status,error.telegramCode||failureCode(error));sellerTools.billing.releaseIfTerminal('telegram:'+row.id);operations.fail('telegramDelivery',error);}
       })));
+      for(let i=0;i<results.length;i++)if(results[i].status==='rejected')console.error('Telegram reply worker rejected:',due[i]?.id,String(results[i].reason?.message||results[i].reason).slice(0,180));
+      const remaining=store.pendingReplies();
+      if(remaining.some(row=>due.some(item=>item.id===row.id))){
+        console.error('Telegram reply queue made no progress; pausing this drain cycle. Pending IDs:',remaining.map(row=>row.id).join(','));
+        break;
+      }
       // Debounce dashboard refreshes: every order alert restarts the 30-second
       // quiet period, so bursts produce one fresh dashboard after the last alert.
       for (const chat of refreshDashboardChats) scheduleTelegramDashboard(chat);
