@@ -1,6 +1,6 @@
 import {apkRequest,apkDocument,isApkSender,saveApk} from './apk-download.js';
 import {resolve} from 'node:path';
-import makeWASocket, { initAuthCreds, BufferJSON, proto, Browsers, DisconnectReason, jidNormalizedUser } from '@whiskeysockets/baileys';
+import makeWASocket, { initAuthCreds, BufferJSON, proto, Browsers, DisconnectReason, jidNormalizedUser, fetchLatestWaWebVersion } from '@whiskeysockets/baileys';
 import pino from 'pino';
 
 const filteredConsoles = new WeakSet();
@@ -51,8 +51,21 @@ export class WhatsApp {
   async connect() {
     if (this.closed) return;
     const auth = this.auth();
+    let waVersion;
+    try {
+      const latest = await fetchLatestWaWebVersion();
+      if (Array.isArray(latest?.version) && latest.version.length === 3) {
+        waVersion = latest.version;
+        console.log('Using current WhatsApp Web client revision:', waVersion.join('.'));
+      } else {
+        throw new Error('WhatsApp Web version response was invalid');
+      }
+    } catch (error) {
+      const message = String(error?.message || error).replace(/[\\r\\n]+/g, ' ').slice(0, 180);
+      console.error('Could not fetch current WhatsApp Web version; using Baileys bundled fallback:', message);
+    }
     // Suppress raw protocol logs: they can contain phone numbers and keys.
-    const sock = makeWASocket({ auth: auth.state, connectTimeoutMs:20000, defaultQueryTimeoutMs:20000, logger: pino({ level: 'silent' }), browser: Browsers.ubuntu('Chrome'), markOnlineOnConnect: false, syncFullHistory: false, getMessage: async () => undefined });
+    const sock = makeWASocket({ ...(waVersion ? { version: waVersion } : {}), auth: auth.state, connectTimeoutMs:20000, defaultQueryTimeoutMs:20000, logger: pino({ level: 'silent' }), browser: Browsers.ubuntu('Chrome'), markOnlineOnConnect: false, syncFullHistory: false, getMessage: async () => undefined });
     this.sock = sock; let pairingRequested = false;
     sock.ev.on('creds.update', auth.save);
     sock.ev.on('connection.update', async update => {
