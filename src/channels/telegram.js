@@ -209,8 +209,8 @@ async function handleCallbackQuery(ctx) {
       for (const order of pendingOrders) {
         const items = await getOrderItems(vendor.id, order.id);
         const ids = items
-          .filter(item => (item.status || 'PENDING').toUpperCase() === 'PENDING')
-          .map(item => item.order_item_id || item.id)
+          .filter(item => String(item.status || item.orderItemStatus || 'PENDING').toUpperCase().replace(/[ -]/g, '_') === 'PENDING')
+          .map(item => item.order_item_id || item.orderItemId || item.id)
           .filter(Boolean);
         if (!ids.length) continue;
 
