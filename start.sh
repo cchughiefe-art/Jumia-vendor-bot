@@ -1,21 +1,18 @@
-#!/bin/bash
+#!/usr/bin/env bash
+set -euo pipefail
 
-echo "🚀 Starting Deployment..."
-
-# Pull the latest code IF the .git folder exists
-if [ -d ".git" ]; then
-    echo "📂 Pulling latest changes from GitHub..."
-    git fetch --all
-    git reset --hard origin/main
+NODE_MAJOR="$(node -p 'Number(process.versions.node.split(".")[0])')"
+if [ "$NODE_MAJOR" -lt 24 ]; then
+  echo "Node.js 24+ is required. Current version: $(node --version)" >&2
+  exit 1
 fi
 
-# Setup .env if missing
 if [ ! -f .env ]; then
-    echo "📝 Creating .env file from example..."
-    cp .env.example .env
-    echo "⚠️ WARNING: You must edit .env with your actual tokens!"
+  cp .env.example .env
+  echo "Created .env. Add your credentials and DATA_KEY, then run this script again."
+  exit 1
 fi
 
-# Start the bot
-echo "🔄 Starting Node.js application..."
-node src/index.js
+npm install --package-lock-only --ignore-scripts
+npm ci
+exec node start.mjs
