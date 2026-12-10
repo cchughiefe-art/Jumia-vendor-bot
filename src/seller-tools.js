@@ -571,7 +571,7 @@ export class SellerTools {
     const adminOperations = new Set([
       'admin','adminShops','adminShop','adminOpenShop','billingAdmin','billingReceipts','billingReview','billingVerify',
       'billingReject','billingRejectConfirm','billingApprove','billingGifts','billingGiftFor','billingGiftConfirm',
-      'billingBank','billingEnable','billingEnableConfirm','adminAutoToggle','vendors'
+      'billingBank','billingEnable','billingEnableConfirm','billingFreePilotInvite','billingFreePilots','billingFreePilotRevoke','billingFreePilotRevokeConfirm','adminAutoToggle','vendors'
     ]);
     const adminAction = toolAction && adminOperations.has(action.slice('tools:'.length).split(':')[0]);
     if (user !== this.owner && (adminCommand || adminAction)) {
@@ -590,7 +590,7 @@ export class SellerTools {
     const dashboardNav = !legacyStaff && (['/start','/menu','/tools','/cancel'].includes(input) || action === 'home:menu' || action === 'home:setup');
     const newStart = (/^\/start(?:\s|$)/.test(input) || action === 'home:menu') && user !== this.owner &&
       !legacyStaff && !(this.store.get('sellerMembership:' + user) || []).length;
-    const freePilotJoin=/^\/start(?:@\w+)? freepilot_[a-f0-9]{32}$/.test(input);
+    const freePilotJoin=input.match(/^\/start(?:@\w+)? freepilot_([a-f0-9]{32})$/);
     if (!toolAction && !join && !command && !newStart && !dashboardNav && !freePilotJoin && !(flow && !action && !input.startsWith('/')) && input !== '/tools') return false;
     if (updateId !== undefined && !this.store.acceptMessage('telegram:' + updateId)) return true;
     if (toolAction) this.flows.delete(user);
@@ -598,6 +598,12 @@ export class SellerTools {
     try {
       if(await this.autoFulfillment.handle(user,chat,input,action))return true;
       if(await this.billingUI.handle(user,chat,input,action,message))return true;
+      if(freePilotJoin){
+        this.billing.claimFreePilotInvite(user,freePilotJoin[1]);
+        await this.reply(chat,'🎉 Your free pilot access is now active. You will not be charged for order alerts. Connect your Jumia shop to get started.');
+        await this.menu(user,chat);
+        return true;
+      }
       if (join) { await this.join(user, chat, join[1]); return true; }
       if (newStart || dashboardNav) { if(input==='/cancel')this.cancel?.(user);await this.menu(user, chat); return true; }
       if (command) {
