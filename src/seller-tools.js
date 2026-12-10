@@ -663,7 +663,7 @@ export class SellerTools {
         return true;
       }
       if (join) { await this.join(user, chat, join[1]); return true; }
-      if (newStart || dashboardNav) { if(input==='/cancel')this.cancel?.(user); const payload=input.match(/^\\/start(?:@\\w+)?\\s+([A-Za-z0-9_-]{1,64})$/)?.[1]||''; if(payload)this.growth.attributeStart(user,payload); await this.menu(user, chat); return true; }
+      if (newStart || dashboardNav) { if(input==='/cancel')this.cancel?.(user); const payload=input.match(/^\/start(?:@\w+)?\s+([A-Za-z0-9_-]{1,64})$/)?.[1]||''; if(payload)this.growth.attributeStart(user,payload); await this.menu(user, chat); return true; }
       if (command) {
         if (command[1] === 'labels') await this.labelAction(user, chat, 'labels');
         else await this.command(user, chat, command[1], command[2] || '');
