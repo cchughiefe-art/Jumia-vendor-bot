@@ -75,8 +75,9 @@ export class SellerTools {
     if (!shop.staff?.[id] && Object.keys(shop.staff || {}).length >= this.plan(owner).staff) return 'This shop has reached its staff limit.';
   }
   async shops(user) {
-    let shops = (this.store.get('sellerMembership:' + user) || []).map(key => this.store.get(key))
-      .filter(shop => shop && (shop.owner === user || ['viewer', 'packing'].includes(shop.staff?.[user])));
+    let shops = user === this.owner
+      ? this.store.db.prepare("SELECT k FROM kv WHERE k LIKE 'sellerShop:%' ORDER BY k").all().map(({k}) => this.store.get(k)).filter(shop => shop && typeof shop.id === 'string')
+      : (this.store.get('sellerMembership:' + user) || []).map(key => this.store.get(key)).filter(shop => shop && (shop.owner === user || ['viewer', 'packing'].includes(shop.staff?.[user])));
     if (user === this.owner) {
       let cache = this.store.get('ownerShopNames');
       if (!cache?.checkedAt || Date.now() - cache.checkedAt > 900000) {
@@ -164,7 +165,7 @@ export class SellerTools {
     ]);
   }
   async review(user,chat) {
-    const owned=new Set((await this.shops(user)).filter(shop=>shop.owner===user).map(shop=>shop.id));
+    const owned=new Set((await this.shops(user)).filter(shop=>user===this.owner||shop.owner===user).map(shop=>shop.id));
     const rows=this.store.db.prepare("SELECT * FROM write_operations WHERE state IN ('attempted','uncertain') ORDER BY created DESC").all()
       .map(row=>({...row,event:JSON.parse(this.store.unseal(row.body))})).filter(row=>owned.has(row.event.shopId)||(user===this.owner&&!row.event.account)).slice(0,20);
     return this.reply(chat,'Operations needing review\n'+(rows.length?'These requests were not confirmed locally. Recheck their Jumia state before making another change.':'No uncertain writes recorded.'),[...rows.map(row=>[{text:(row.event.path+' · '+(row.event.payload?.products?.[0]?.sellerSku||row.id.slice(0,8))).slice(0,60),callback_data:'tools:reconcile:'+row.id}]),home]);
@@ -441,10 +442,10 @@ export class SellerTools {
       'If WhatsApp is offline, the server owner needs to reconnect the sending session.', [...(shops.some(shop=>shop.owner===user)?[row('Reconnect Jumia', 'connect')]:[]),row('Check again', 'health'), home]);
   }
   async summary(user, since = Date.now() - 86400000) {
-    const shops = (await this.shops(user)).filter(shop => shop.owner === user); const lines = [];
+    const shops = (await this.shops(user)).filter(shop => user===this.owner||shop.owner === user); const lines = [];
     for (const shop of shops) {
       let pending = 0, ready = 0, recent = 0;
-      const api=this.getApi(shop);
+      const api=this.getApi(shop,user===this.owner?user:shop.owner);
       for await (const page of api.orders({ shopId: shop.id, country: this.config.country,
         createdAfter: apiDate(Date.now() - 89 * 86400000), createdBefore: apiDate(Date.now()), sort: 'DESC', size: 50 })) {
         for (const order of page) {
@@ -515,10 +516,33 @@ export class SellerTools {
     const body = page.map(shop => shop.name + '\nShop ID: ' + shop.id + '\nVendor Telegram ID: ' + shop.owner +
       '\nStatus: ' + (shop.disabled ? 'Disabled' : 'Connected')).join('\n\n');
     return this.reply(chat, '🏪 Platform shop directory · ' + rows.length + ' shops\n\n' + (body || 'No vendor shops are connected.'), [
+      ...page.map(shop=>row(('🔎 '+String(shop.name||shop.id)).slice(0,60),'adminShop:'+shop.id)),
       ...(offset ? [row('⬅️ Previous','adminShops:' + Math.max(0, offset - 10))] : []),
       ...(rows.length > offset + 10 ? [row('Next ➡️','adminShops:' + (offset + 10))] : []),
       row('🔐 Admin station','admin')
     ]);
+  }
+  async adminShop(user,chat,id) {
+    if(user!==this.owner)throw Error('Only the platform administrator can inspect vendor shops.');
+    if(!uuid.test(id||''))throw Error('Invalid shop ID.');
+    const shop=this.store.get('sellerShop:'+id.toLowerCase());
+    if(!shop)throw Error('Shop not found in the platform directory.');
+    const vendor=String(shop.owner||''),memberships=this.store.get('sellerMembership:'+vendor)||[];
+    const connected=memberships.includes('sellerShop:'+shop.id);
+    const plan=this.plan(vendor),balance=this.billing.balance(vendor),account=this.billing.account(vendor);
+    const alert=this.store.get('sellerAlert:account:'+vendor),auto=this.store.get('autoFulfillment:'+shop.id);
+    const staff=Object.entries(shop.staff||{}).map(([id,role])=>id+' · '+role).join('\n')||'No staff assigned';
+    return this.reply(chat,'🏪 PLATFORM SHOP CONTROL\n\nShop: '+String(shop.name||shop.id)+'\nShop ID: '+shop.id+
+      '\nVendor Telegram ID: '+vendor+'\nMembership: '+(connected?'active':'not present')+
+      '\nJumia credential: '+(this.store.get(shop.credentialKey)?'saved':'not available')+
+      '\nVendor plan: '+plan.name+'\nOrder-credit mode: '+account.mode+
+      '\nAvailable credits: '+balance.available+' · reserved: '+balance.held+' · used: '+balance.used+
+      '\nWhatsApp: '+(alert?.jid?'linked':'not linked')+
+      '\nAutomatic fulfilment: '+(auto?.enabled?'enabled':'off')+
+      '\nStaff ('+Object.keys(shop.staff||{}).length+'):\n'+staff+
+      '\n\nAdmin inspection only. Credentials and private message contents are never displayed.',
+      [row('👤 Vendor onboarding','vendors:user:'+vendor+':all:0'),row('🔄 Refresh shop','adminShop:'+shop.id),
+       row('⬅️ Shop directory','adminShops:0'),row('🔐 Admin station','admin')]);
   }
   async demo(chat, step = 'home') {
     const text = { home: 'Demo shop\nSample data for a prospective seller. Choose a task to try.',
@@ -536,8 +560,13 @@ export class SellerTools {
     if((action&&!action.startsWith('tools:catalog'))||['/start','/menu','/cancel','/tools'].includes(input))this.catalog.cancelLookup(user);
     const join = input.match(/^\/(?:join\s+|start\s+invite_)([a-f0-9]{24})$/);
     const toolAction = action.startsWith('tools:');
-    const adminCommand = /^\/(plan_set|default_plan|grant_plan|reply_ticket|close_ticket)(?:\s|$)/.test(input);
-    const adminAction = toolAction && /^tools:(admin|adminShops|billingAdmin|billingReceipts|billingReview|billingVerify|billingReject|billingGifts|vendors)(?::|$)/.test(action);
+    const adminCommand = /^\/(plan_set|default_plan|grant_plan|reply_ticket|close_ticket|billing_bank)(?:\s|$)/.test(input);
+    const adminOperations = new Set([
+      'admin','adminShops','adminShop','billingAdmin','billingReceipts','billingReview','billingVerify',
+      'billingReject','billingRejectConfirm','billingApprove','billingGifts','billingGiftFor','billingGiftConfirm',
+      'billingBank','billingEnable','billingEnableConfirm','vendors'
+    ]);
+    const adminAction = toolAction && adminOperations.has(action.slice('tools:'.length).split(':')[0]);
     if (user !== this.owner && (adminCommand || adminAction)) {
       if (callbackId) await this.telegram('answerCallbackQuery', { callback_query_id: callbackId, text: 'Admin access only.' }).catch(() => {});
       else await this.reply(chat, '⛔ This control is restricted to the platform administrator.', [home]);
@@ -661,6 +690,7 @@ export class SellerTools {
       else if (operation === 'plans') await this.plans(user, chat);
       else if (operation === 'admin') await this.admin(user, chat);
       else if (operation === 'adminShops') await this.adminShops(user, chat, /^\d{1,5}$/.test(key || '') ? Number(key) : 0);
+      else if (operation === 'adminShop') await this.adminShop(user,chat,key);
       else if (operation === 'demo') await this.demo(chat, key);
       else {
         const link = this.links.get(key);
