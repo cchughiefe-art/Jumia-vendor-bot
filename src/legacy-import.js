@@ -26,7 +26,7 @@ export async function importLegacyVendors({store,path='./jumia-saas.db',keyHex,s
       FROM vendors v LEFT JOIN vendor_credentials vc ON vc.vendor_id=v.id WHERE v.active=1 ORDER BY v.created_at`).all();
     for(const row of rows){
       const owner=String(row.telegram_chat_id||'').trim();
-      if(!/^[1-9]\\d*$/.test(owner)||!row.encrypted_blob)continue;
+      if(!/^[1-9]\d*$/.test(owner)||!row.encrypted_blob)continue;
       try{
         const creds=decryptLegacy(row.encrypted_blob,keyHex);
         if(typeof creds.clientId!=='string'||!creds.clientId||typeof creds.refreshToken!=='string'||!creds.refreshToken)throw new Error('Legacy vendor credentials are incomplete.');
