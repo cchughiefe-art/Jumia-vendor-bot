@@ -106,6 +106,8 @@ export class SellerTools {
   }
   async menu(user, chat) {
     this.flows.delete(user);
+    // The configured bot owner is the platform administrator, not a vendor awaiting onboarding.
+    if (user === this.owner) return this.admin(user, chat);
     const shops = await this.shops(user);
     if (!shops.length) return this.reply(chat, '🏪 Welcome to your seller dashboard\n\nConnect your first Jumia shop to manage orders and products here.\n\n'+(this.billing.account(user).freePilot?'Free pilot: no order charges or credit limit. Connect Jumia, link WhatsApp, then choose Automatic fulfilment in Settings.':'New vendors get '+freeTrialOrders+' free order alerts after connecting an eligible shop. One order covers Telegram and WhatsApp together. No payment needed to test.')+'\n\nThe demo uses sample data and does not change your store. The bot owner can see your Telegram profile, setup progress and last bot activity to help with onboarding.', [
       row('👀 Try the free demo', 'demo'), row('🔗 Connect my shop', 'connect'), row('💳 Free trial and pricing', 'billing'), row('💬 Get help', 'support')
@@ -495,9 +497,28 @@ export class SellerTools {
     const memberships = this.store.db.prepare("SELECT k FROM kv WHERE k LIKE 'sellerMembership:%'").all();
     const shops = this.store.db.prepare("SELECT k FROM kv WHERE k LIKE 'sellerShop:%'").all();
     const open = (this.store.get('supportTickets') || []).filter(entry => entry.status === 'open').length;
-    return this.reply(chat, 'Admin overview\nSeller/staff accounts ' + memberships.length + '\nConnected shops ' + shops.length +
-      '\nOpen support requests ' + open + '\nQueued updates ' + this.store.db.prepare("SELECT COUNT(*) n FROM kv WHERE k LIKE 'serviceNotice:%' OR k LIKE 'supportNotice:%'").get().n + '\nPending owner notices ' + this.store.db.prepare('SELECT COUNT(*) n FROM outbox').get().n + '\nWhatsApp ' + (this.wa.online ? 'connected' : 'offline') +
-      '\n\n/plan_set NAME SHOP_LIMIT STAFF_LIMIT DAYS PRICE_NGN\n/default_plan NAME\n/grant_plan TELEGRAM_ID NAME\n/reply_ticket TICKET_ID MESSAGE\n/close_ticket TICKET_ID', [row('👥 Vendor onboarding','vendors:all:0'), row('Billing administration','billingAdmin'), row('Support inbox', 'tickets'), home]);
+    return this.reply(chat, '🔐 PLATFORM ADMIN STATION\\n\\nSeller/staff accounts: ' + memberships.length + '\\nConnected shops: ' + shops.length +
+      '\\nOpen support requests: ' + open + '\\nQueued service notices: ' + this.store.db.prepare("SELECT COUNT(*) n FROM kv WHERE k LIKE 'serviceNotice:%' OR k LIKE 'supportNotice:%'").get().n +
+      '\\nPending owner notices: ' + this.store.db.prepare('SELECT COUNT(*) n FROM outbox').get().n + '\\nWhatsApp: ' + (this.wa.online ? 'connected' : 'offline') +
+      '\\n\\nPlatform-wide controls are restricted to the configured bot owner.', [
+        [row('👥 Vendor onboarding','vendors:all:0'), row('🏪 Shop directory','adminShops:0')],
+        [row('💳 Billing administration','billingAdmin'), row('🎫 Support inbox','tickets')],
+        [row('🩺 Platform health','health'), row('⚠️ Operations review','review')],
+        row('🔄 Refresh admin station','admin')
+      ]);
+  }
+  async adminShops(user, chat, offset = 0) {
+    if (user !== this.owner) throw new Error('Only the bot owner can open the platform shop directory.');
+    const rows = this.store.db.prepare("SELECT k FROM kv WHERE k LIKE 'sellerShop:%' ORDER BY k").all()
+      .map(({k}) => this.store.get(k)).filter(shop => shop && typeof shop.id === 'string');
+    const page = rows.slice(offset, offset + 10);
+    const body = page.map(shop => shop.name + '\\nShop ID: ' + shop.id + '\\nVendor Telegram ID: ' + shop.owner +
+      '\\nStatus: ' + (shop.disabled ? 'Disabled' : 'Connected')).join('\\n\\n');
+    return this.reply(chat, '🏪 Platform shop directory · ' + rows.length + ' shops\\n\\n' + (body || 'No vendor shops are connected.'), [
+      ...(offset ? [row('⬅️ Previous','adminShops:' + Math.max(0, offset - 10))] : []),
+      ...(rows.length > offset + 10 ? [row('Next ➡️','adminShops:' + (offset + 10))] : []),
+      row('🔐 Admin station','admin')
+    ]);
   }
   async demo(chat, step = 'home') {
     const text = { home: 'Demo shop\nSample data for a prospective seller. Choose a task to try.',
@@ -515,7 +536,14 @@ export class SellerTools {
     if((action&&!action.startsWith('tools:catalog'))||['/start','/menu','/cancel','/tools'].includes(input))this.catalog.cancelLookup(user);
     const join = input.match(/^\/(?:join\s+|start\s+invite_)([a-f0-9]{24})$/);
     const toolAction = action.startsWith('tools:');
-    const command = input.match(/^\/(labels|digest|remind|plan_set|default_plan|grant_plan|reply_ticket|close_ticket|billing|billing_bank)(?:\s+(.*))?$/s);
+    const adminCommand = /^\\/(plan_set|default_plan|grant_plan|reply_ticket|close_ticket)(?:\\s|$)/.test(input);
+    const adminAction = toolAction && /^tools:(admin|adminShops|billingAdmin|billingReceipts|billingReview|billingVerify|billingReject|billingGifts|vendors)(?::|$)/.test(action);
+    if (user !== this.owner && (adminCommand || adminAction)) {
+      if (callbackId) await this.telegram('answerCallbackQuery', { callback_query_id: callbackId, text: 'Admin access only.' }).catch(() => {});
+      else await this.reply(chat, '⛔ This control is restricted to the platform administrator.', [home]);
+      return true;
+    }
+    const command = input.match(/^\\/(labels|digest|remind|plan_set|default_plan|grant_plan|reply_ticket|close_ticket|billing|billing_bank)(?:\\s+(.*))?$/s);
     if (action && !toolAction) this.flows.delete(user);
     if(action||input.startsWith('/'))this.store.remove('billingReceiptFlow:'+user);
     if(!action&&!input.startsWith('/')&&!this.flows.has(user)){
@@ -632,6 +660,7 @@ export class SellerTools {
       else if (operation === 'feed') await this.feed(user, chat, key);
       else if (operation === 'plans') await this.plans(user, chat);
       else if (operation === 'admin') await this.admin(user, chat);
+      else if (operation === 'adminShops') await this.adminShops(user, chat, /^\\d{1,5}$/.test(key || '') ? Number(key) : 0);
       else if (operation === 'demo') await this.demo(chat, key);
       else {
         const link = this.links.get(key);
