@@ -78,6 +78,35 @@ export async function initTelegram() {
     }
   });
 
+  bot.command('sethub_item', async (ctx) => {
+    if (String(ctx.chat.id) === String(config.admin.telegramChatId)) return ctx.reply('Use this command from the vendor Telegram account, not the admin account.');
+    const orderItemId = ctx.match?.trim();
+    if (!orderItemId) return ctx.reply('Usage: /sethub_item <orderItemId>');
+    const vendor = db.prepare('SELECT * FROM vendors WHERE telegram_chat_id = ?').get(String(ctx.chat.id));
+    if (!vendor) return ctx.reply('Please /start to connect your Jumia seller account first.');
+    try {
+      const params = new URLSearchParams();
+      params.append('orderItemId', orderItemId);
+      const raw = await jumiaFetch(vendor.id, `/orders/shipment-providers?${params.toString()}`, { method: 'GET' });
+      const seen = new Set();
+      const options = (raw?.orderItems || []).flatMap(item => item.shipmentProviders || [])
+        .filter(p => {
+          const key = p.id || p.name;
+          if (!key || seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        })
+        .map(p => ({ id: p.id || p.name, name: p.name || p.id, trackingCodeRequired: !!p.trackingCodeRequired }));
+      if (!options.length) return ctx.reply('Jumia returned no eligible hubs for this order item.');
+      db.prepare('UPDATE vendors SET pending_hub_options = ?, pending_hub_order_ids = ? WHERE id = ?')
+        .run(JSON.stringify(options), JSON.stringify([orderItemId]), vendor.id);
+      const list = options.map((p, i) => `${i + 1}. ${p.name}`).join('\\n');
+      await ctx.reply(`Eligible hubs for item ${orderItemId}:\\n\\n${list}\\n\\nReply with the number of the hub you want to save as your default.`);
+    } catch (e) {
+      await ctx.reply(`Failed to fetch hubs: ${e.message}`);
+    }
+  });
+
   bot.on('callback_query:data', handleCallbackQuery);
   bot.on('message:text', handleTextMessage);
   bot.catch(err => console.error('[telegram]', err.message));
