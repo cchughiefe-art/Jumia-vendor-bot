@@ -1,12 +1,12 @@
 import db from '../db.js';
 import { getOrderItems, getShipmentProviders, packItems, printLabels, markReadyToShip } from './orders.js';
 
-const itemStatus = item => String(item.status || '').toUpperCase().replace(/[ -]/g, '_');
-const itemId = item => item.order_item_id || item.id;
+const itemStatus = item => String(item.status || item.orderItemStatus || '').toUpperCase().replace(/[ -]/g, '_');
+const itemId = item => item.order_item_id || item.orderItemId || item.id;
 
 export async function fetchEligibleHubs(vendorId, orderId) {
   const items = await getOrderItems(vendorId, orderId);
-  const pendingItems = items.filter(item => itemStatus(item) === 'PENDING' && (String(item.shipmentType || '').toLowerCase() === 'dropshipping' || item.isFulfilledByJumia === true));
+  const pendingItems = items.filter(item => itemStatus(item) === 'PENDING');
   if (!pendingItems.length) return { dropshipping: false, options: [], error: 'No PENDING items found' };
   const orderItemIds = pendingItems.map(itemId).filter(Boolean);
   const providers = await getShipmentProviders(vendorId, orderItemIds);
