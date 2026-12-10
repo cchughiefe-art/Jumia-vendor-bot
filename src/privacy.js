@@ -12,6 +12,20 @@ export function eraseSeller(store, user) {
   const ownedIds = new Set(owned.map((shop) => shop.id));
   return store.transaction(() => {
     store.remove("onboarding:"+user);
+    store.remove('growthAttribution:' + user);
+    const referralData = store.get('growthReferrals') || {};
+    for (const [code, referral] of Object.entries(referralData)) {
+      if (referral.vendor === user) delete referralData[code];
+    }
+    store.set('growthReferrals', referralData);
+    for (const { k } of store.db.prepare("SELECT k FROM kv WHERE k LIKE 'growthAttribution:%'").all()) {
+      const attribution = store.get(k);
+      if (attribution?.inviter === user) {
+        delete attribution.inviter;
+        delete attribution.referralCode;
+        store.set(k, attribution);
+      }
+    }
     for (const { k } of store.db
       .prepare("SELECT k FROM kv WHERE k LIKE 'sellerShop:%'")
       .all()) {
