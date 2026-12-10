@@ -9,7 +9,7 @@ export class StaffManager {
     const id=randomBytes(12).toString('hex');this.links.set(id,{user,kind,value,expires:Date.now()+600000});
     return [{text:label.slice(0,60),callback_data:'tools:staffAdmin:'+id}];
   }
-  async owned(user){return (await this.tools.shops(user)).filter(shop=>shop.owner===user);}
+  async owned(user){return (await this.tools.shops(user)).filter(shop=>shop.owner===user||user===this.tools.owner);}
   name(id){const profile=this.tools.store.get('vendorProgress:'+id);return [profile?.firstName,profile?.lastName].filter(Boolean).join(' ')||id;}
   async overview(user,chat,page=0){
     const shops=await this.owned(user);if(!shops.length)throw Error('Only shop owners can manage staff.');
@@ -45,9 +45,9 @@ export class StaffManager {
     if(!roles[draft.role]||draft.id===user)throw Error('Invalid staff role or account.');
     const ids=[...new Set(draft.selected)];if(!draft.id&&!ids.length)throw Error('Select at least one shop for the invitation.');
     const shops=Object.keys(draft.expected).map(id=>this.tools.store.get('sellerShop:'+id));
-    if(shops.some(s=>!s||s.owner!==user)||(ids.some(id=>!Object.hasOwn(draft.expected,id))))throw Error('Shop ownership changed. Open Staff management again.');
+    if(shops.some(s=>!s||(s.owner!==user&&user!==this.tools.owner))||(ids.some(id=>!Object.hasOwn(draft.expected,id))))throw Error('Shop ownership changed. Open Staff management again.');
     if(draft.id&&shops.some(s=>(s.staff?.[draft.id]||null)!==draft.expected[s.id]))throw Error('Staff access changed since this screen opened. Review the latest assignments again.');
-    for(const shop of shops.filter(s=>ids.includes(s.id))){const error=this.tools.staffError(user,shop,draft.id);if(error)throw Error(error);}
+    for(const shop of shops.filter(s=>ids.includes(s.id))){const error=user===this.tools.owner?undefined:this.tools.staffError(user,shop,draft.id);if(error)throw Error(error);}
     return {shops,selected:shops.filter(s=>ids.includes(s.id))};
   }
   async review(user,chat,draft){
