@@ -543,7 +543,7 @@ export class SellerTools {
       else await this.reply(chat, '⛔ This control is restricted to the platform administrator.', [home]);
       return true;
     }
-    const command = input.match(/^\\/(labels|digest|remind|plan_set|default_plan|grant_plan|reply_ticket|close_ticket|billing|billing_bank)(?:\\s+(.*))?$/s);
+    const command = input.match(/^\/(labels|digest|remind|plan_set|default_plan|grant_plan|reply_ticket|close_ticket|billing|billing_bank)(?:\s+(.*))?$/s);
     if (action && !toolAction) this.flows.delete(user);
     if(action||input.startsWith('/'))this.store.remove('billingReceiptFlow:'+user);
     if(!action&&!input.startsWith('/')&&!this.flows.has(user)){
