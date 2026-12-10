@@ -38,10 +38,33 @@ export class SellerTools {
     }
   }
   link(user, kind, value) {
-    for (const [id, entry] of this.links) if (entry.expires <= Date.now()) this.links.delete(id);
-    while (this.links.size >= 2000) this.links.delete(this.links.keys().next().value);
-    const id = token(); this.links.set(id, { user, kind, value, expires: Date.now() + 600000 });
+    const now = Date.now();
+    for (const [id, entry] of this.links) if (entry.expires <= now) this.deleteLink(id);
+    const id = token();
+    const entry = { user: String(user), kind, value, createdAt: now, expires: now + 86400000 };
+    this.links.set(id, entry);
+    this.store.set('sellerToolLink:' + id, entry);
     return id;
+  }
+  getLink(id) {
+    const entry = this.links.get(id) || this.store.get('sellerToolLink:' + id);
+    if (entry && entry.expires > Date.now()) {
+      this.links.set(id, entry);
+      return entry;
+    }
+    if (entry) this.deleteLink(id);
+    return null;
+  }
+  deleteLink(id) {
+    this.links.delete(id);
+    this.store.remove('sellerToolLink:' + id);
+  }
+  deleteLinksForUser(user) {
+    for (const [id, entry] of this.links) if (entry.user === String(user)) this.deleteLink(id);
+    for (const { k } of this.store.db.prepare("SELECT k FROM kv WHERE k LIKE 'sellerToolLink:%'").all()) {
+      const entry = this.store.get(k);
+      if (entry?.user === String(user)) this.store.remove(k);
+    }
   }
   choice(user, kind, value, label) { return row(label.slice(0, 60), kind + ':' + this.link(user, kind, value)); }
   record(user, shopId, action, detail = '') {
@@ -428,7 +451,7 @@ export class SellerTools {
         if (this.store.get(k)?.shopId === id) this.store.remove(k);
       }
     });
-    for (const [key, link] of this.links) if (link.value?.shopId === id || link.value === id) this.links.delete(key);
+    for (const [key, link] of this.links) if (link.value?.shopId === id || link.value === id) this.deleteLink(key);
     this.cancel?.(user);this.record(user, id, 'Shop disconnected', shop.name);
     return this.reply(chat, shop.name + ' disconnected.', [home]);
   }
@@ -709,12 +732,12 @@ export class SellerTools {
       else if (operation === 'privacy') {
         await this.reply(chat,'Privacy and live-data deletion\nDisconnect removes a shop connection. Delete account also removes your live bot drafts, cached labels, alerts and memberships. It does not delete Jumia listings or orders. Resolve any remaining paid order-credit balance before deletion; unused free trial and gift credits are forfeited. Your Telegram profile and onboarding progress are visible only to the bot owner for setup support and are removed by Delete account. Live billing records are removed; hashed payment-reference, gift-confirmation and trial-claim markers remain to prevent duplicate credit or repeated trials. Security audit records are retained for 180 days; backup snapshots expire separately after 14 automatic snapshots. Previously sent Telegram/WhatsApp messages cannot be recalled by this deletion.',[...(user!==this.owner?[this.choice(user,'eraseAccount',{},'Delete my live bot account')]:[]),home]);
       } else if (operation === 'eraseAccount') {
-        const link=this.links.get(key);if(user===this.owner||!link||link.user!==user||link.kind!=='eraseAccount'||link.expires<=Date.now())throw Error('Deletion link expired.');
+        const link=this.getLink(key);if(user===this.owner||!link||link.user!==user||link.kind!=='eraseAccount'||link.expires<=Date.now())throw Error('Deletion link expired.');
         const code=this.store.stage(user,{kind:'eraseAccount'});
         await this.reply(chat,'Confirm deletion of your live bot account and all connected shop access. Jumia products and orders remain on Jumia.',[row('Confirm account deletion','eraseConfirm:'+code),home]);
       } else if (operation === 'eraseConfirm') {
         if(user===this.owner||this.store.consume(user,key).kind!=='eraseAccount')throw Error('Invalid deletion confirmation.');
-        eraseSeller(this.store,user);for(const [id,link]of this.staffManager.links)if(link.user===user)this.staffManager.links.delete(id);this.cancel?.(user);this.flows.delete(user);for(const [id,link]of this.links)if(link.user===user)this.links.delete(id);
+        eraseSeller(this.store,user);for(const [id,link]of this.staffManager.links)if(link.user===user)this.staffManager.links.delete(id);this.cancel?.(user);this.flows.delete(user);this.deleteLinksForUser(user);
         await this.reply(chat,'Your live bot account was deleted. Audit and backup retention still applies. Send /start if you want to connect again.',[home]);
       } else if (operation === 'review') await this.review(user,chat);
       else if (operation === 'reconcile') await this.reconcile(user,chat,key);
@@ -780,7 +803,7 @@ export class SellerTools {
       }
       else if (operation === 'demo') await this.demo(chat, key);
       else {
-        const link = this.links.get(key);
+        const link = this.getLink(key);
         if (!link || link.user !== user || link.kind !== operation || link.expires <= Date.now()) throw new Error('This button expired. Open Seller tools again.');
         const value = link.value;
         if (['catalog', 'search', 'orders', 'pending', 'ready', 'shipped', 'delivered', 'failed', 'cancelled', 'returned', 'staff', 'disconnect', 'dropoff'].includes(operation)) {
