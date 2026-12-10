@@ -973,8 +973,15 @@ async function scanSellerAlerts() {
             store.transaction(() => {
               if (!store.get(telegramSeen)) {
                 const characters = Array.from(text);
-                for (let offset = 0; offset < characters.length; offset += 1800)
-                  store.queueOrderReply({ chat_id: shop.owner, text: characters.slice(offset, offset + 1800).join('') }, id, shop.owner, order.number || order.id, {orderId:order.id,createdAt:order.createdAt});
+                for (let offset = 0; offset < characters.length; offset += 1800) {
+                  const end = Math.min(offset + 1800, characters.length);
+                  const finalPart = end >= characters.length;
+                  store.queueOrderReply({
+                    chat_id: shop.owner,
+                    text: characters.slice(offset, end).join(''),
+                    ...(finalPart ? { reply_markup: { inline_keyboard: [[{ text: '🏠 Dashboard', callback_data: 'home:menu' }]] } } : {})
+                  }, id, shop.owner, order.number || order.id, {orderId:order.id,createdAt:order.createdAt});
+                }
                 store.set(telegramSeen, true);
                 diagnostic.telegramQueued++;
               }
