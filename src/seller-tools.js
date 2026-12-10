@@ -546,7 +546,8 @@ export class SellerTools {
       [
         [...row('🛒 Open shop operations','adminOpenShop:'+shop.id),...row('👤 Vendor onboarding','vendors:user:'+vendor+':all:0')],
         [...this.choice(user,'staff',shop.id,'👥 Staff access'),...this.choice(user,'dropoff',shop.id,'⚙️ Shop settings')],
-       [...this.choice(user,'disconnect',shop.id,'🔌 Disconnect shop'),...row('🔄 Refresh shop','adminShop:'+shop.id)],
+       [...row(this.autoFulfillment.configured(shop)?'⏸ Pause auto fulfilment':'▶️ Resume auto fulfilment','adminAutoToggle:'+shop.id),...row('🔌 Disconnect shop','disconnect:'+shop.id)],
+       row('🔄 Refresh shop','adminShop:'+shop.id),
        row('⬅️ Shop directory','adminShops:0'),row('🔐 Admin station','admin')
       ]);
   }
@@ -570,7 +571,7 @@ export class SellerTools {
     const adminOperations = new Set([
       'admin','adminShops','adminShop','adminOpenShop','billingAdmin','billingReceipts','billingReview','billingVerify',
       'billingReject','billingRejectConfirm','billingApprove','billingGifts','billingGiftFor','billingGiftConfirm',
-      'billingBank','billingEnable','billingEnableConfirm','vendors'
+      'billingBank','billingEnable','billingEnableConfirm','adminAutoToggle','vendors'
     ]);
     const adminAction = toolAction && adminOperations.has(action.slice('tools:'.length).split(':')[0]);
     if (user !== this.owner && (adminCommand || adminAction)) {
@@ -702,6 +703,15 @@ export class SellerTools {
         const shop=this.store.get('sellerShop:'+key.toLowerCase());
         if(!shop)throw Error('Shop not found.');
         await this.dashboard(user,chat,'seller:open:'+shop.id);
+      } else if(operation==='adminAutoToggle') {
+        if(user!==this.owner||!uuid.test(key||''))throw Error('Only the platform administrator can change this setting.');
+        const shop=this.store.get('sellerShop:'+key.toLowerCase()),config=shop&&this.store.get('autoFulfillment:'+shop.id);
+        if(!shop||!config||config.owner!==shop.owner||config.credentialKey!==shop.credentialKey)throw Error('No valid vendor automatic fulfilment setup exists.');
+        const enabled=!config.enabled,next={...config,enabled,revision:randomUUID(),...(enabled?{enabledAt:Date.now()}:{})};
+        if(enabled&&!this.autoFulfillment.configured(shop,next))throw Error('Cannot resume: the vendor destination or saved hub no longer matches. Ask the vendor to review automatic fulfilment setup.');
+        this.store.set('autoFulfillment:'+shop.id,next);
+        this.record(user,shop.id,enabled?'Platform admin resumed automatic fulfilment':'Platform admin paused automatic fulfilment');
+        await this.adminShop(user,chat,shop.id);
       }
       else if (operation === 'demo') await this.demo(chat, key);
       else {
