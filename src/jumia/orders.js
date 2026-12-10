@@ -105,7 +105,7 @@ export async function getShipmentProviders(vendorId, orderItemIds) {
       if (!provider.id || seen.has(provider.id)) return;
       seen.add(provider.id);
       providers.push({ id: provider.id, name: provider.name || provider.id,
-        trackingCodeRequired: Boolean(provider.requiredTrackingCode ?? provider.trackingCodeRequired) });
+        trackingCodeRequired: Boolean(provider.requireTrackingCode ?? provider.requiredTrackingCode ?? provider.trackingCodeRequired) });
     });
   });
   return providers;
@@ -114,10 +114,13 @@ export async function getShipmentProviders(vendorId, orderItemIds) {
 export async function packItems(vendorId, orderItemIds, shippingProviderId, deliveryType = 'DROPOFF', trackingCode = null) {
   if (!orderItemIds?.length) throw new Error('No order items supplied for packing.');
   if (!shippingProviderId) throw new Error('A Jumia shipment provider ID is required.');
-  const packageData = { orderItems: orderItemIds, shipmentProviderId: shippingProviderId };
-  if (trackingCode) packageData.trackingCode = trackingCode;
+  const packages = orderItemIds.map(id => {
+    const entry = { orderItems: id, shipmentProviderId: shippingProviderId };
+    if (trackingCode) entry.trackingCode = trackingCode;
+    return entry;
+  });
   try {
-    return await jumiaFetch(vendorId, '/v2/orders/pack', { method: 'POST', body: JSON.stringify({ packages: [packageData] }) });
+    return await jumiaFetch(vendorId, '/v2/orders/pack', { method: 'POST', body: JSON.stringify({ packages }) });
   } catch (error) {
     if (![404, 405, 501].includes(error.status)) throw error;
     const orderItems = orderItemIds.map(id => ({ id, shipmentProviderId: shippingProviderId }));
