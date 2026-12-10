@@ -91,23 +91,26 @@ async function telegram(method, body) {
     body: body instanceof FormData ? body : JSON.stringify(body), redirect: 'error',
     signal: AbortSignal.any([telegramStop.signal, AbortSignal.timeout(60000)])
   });
-  if (!response.ok) {
-    const error = new Error('Telegram HTTP ' + response.status);
-    error.status = response.status;
-    if(method==='editMessageText'&&response.status===400) {
-      const details=await response.json().catch(()=>null),reason=editFailure(details?.description);
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data?.ok) {
+    const status = Number(data?.error_code || response.status) || response.status;
+    const description = String(data?.description || 'Telegram rejected ' + method);
+    const error = new Error('Telegram HTTP ' + status);
+    error.status = status;
+    // Keep a compact, non-secret diagnostic code for delivery history.
+    error.telegramCode = ('HTTP_' + status + '_' + description)
+      .toUpperCase().replace(/[^A-Z0-9]+/g, '_').slice(0, 100);
+    if(method==='editMessageText'&&status===400) {
+      const reason=editFailure(description);
       if(reason==='unchanged')return true;
       if(reason==='unavailable')error.editUnavailable=true;
     }
-    if (response.status === 429) {
-      const details = await response.json().catch(() => null);
-      const retry = Number(details?.parameters?.retry_after);
+    if (status === 429) {
+      const retry = Number(data?.parameters?.retry_after);
       if (Number.isFinite(retry) && retry > 0) telegramRetryAt = Date.now() + Math.min(retry, 86400) * 1000;
     }
     throw error;
   }
-  const data = await response.json();
-  if (!data.ok) throw new Error('Telegram rejected ' + method);
   return data.result;
 }
 
@@ -201,7 +204,7 @@ async function deliverTelegramReplies() {
             else console.log('Telegram order-status update accepted');
           }
         }
-        catch(error){store.replyFailed(row.id,error.status);sellerTools.billing.releaseIfTerminal('telegram:'+row.id);operations.fail('telegramDelivery',error);}
+        catch(error){store.replyFailed(row.id,error.status,error.telegramCode||failureCode(error));sellerTools.billing.releaseIfTerminal('telegram:'+row.id);operations.fail('telegramDelivery',error);}
       })));
       // Debounce dashboard refreshes: every order alert restarts the 30-second
       // quiet period, so bursts produce one fresh dashboard after the last alert.
@@ -1624,6 +1627,22 @@ async function executeTelegramJob(update) {
 async function pollTelegram() {
   let offset=store.get('telegramOffset');
   let retryDelayMs = 5000;
+  // This application uses getUpdates polling. Telegram forbids getUpdates while
+  // a webhook is configured, so detect that condition instead of retrying forever.
+  try {
+    const webhook=await telegram('getWebhookInfo',{});
+    if(webhook?.url) {
+      const error=new Error('A Telegram webhook is configured; this bot is running in polling mode.');
+      error.code='TELEGRAM_WEBHOOK_CONFIGURED';
+      operations.fail('telegram',error);
+      console.error('Telegram polling disabled: a webhook is configured. Remove the webhook only if polling is the intended update mode.');
+      return;
+    }
+    operations.success('telegramWebhookCheck');
+  } catch(error) {
+    operations.fail('telegramWebhookCheck',error);
+    console.error('Telegram webhook configuration check failed',failureCode(error));
+  }
   // Interrupted jobs are never blindly replayed: some may have written upstream.
   for(const row of store.db.prepare("SELECT * FROM telegram_jobs WHERE state IN ('pending','running') ORDER BY id").all()) {
     if(row.state==='running') {store.updateState(row.id,'review');await telegramReply(row.tenant,'The server restarted during your last action. Check Activity or refresh the order/product before submitting another change.');continue;}
