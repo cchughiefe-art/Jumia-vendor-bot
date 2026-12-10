@@ -83,6 +83,16 @@ test('expired or fabricated pilot invitations grant nothing',async t=>{
   await assert.rejects(f.auto.redeem(user,user,'0'.repeat(32)),/expired/);assert.equal(f.tools.billing.account(user).mode,'credits');
 });
 
+test('automatic fulfilment setup buttons survive a bot restart',async t=>{
+  const f=fixture(t);f.connect();
+  await f.auto.setup(user,user);
+  const choose=action(f,'Choose / change');
+  f.tools.links.clear();
+  await f.tools.handle(user,user,'',choose);
+  assert.match(f.replies.at(-1).text,/Choose the default hub/);
+  assert.ok(f.replies.at(-1).buttons.flat().some(b=>b.text==='Alaba'));
+});
+
 test('setup verifies hub options, requires a verified number, scopes buttons and enables only after confirmation',async t=>{
   const f=fixture(t);f.connect();
   await f.auto.setup(user,user);assert.match(f.replies.at(-1).text,/OFF/);
