@@ -105,7 +105,7 @@ export class AutoFulfillment {
         if(++checked>25)break;
         if(!uuid.test(order.id)||!orderMightBelong(order,id))continue;
         const items=await this.items(api,order.id,id);
-        const pending=items.filter(i=>i.status==='PENDING'&&!i.trackingNumber&&String(i.shipmentType).toLowerCase()==='dropshipping');
+        const pending=items.filter(i=>i.status==='PENDING'&&!i.trackingNumber);
         if(!pending.length)continue;
         const hubs=await this.providers(api,pending);
         if(!hubs.length)continue;
@@ -284,7 +284,7 @@ export class AutoFulfillment {
     }
     const read=async()=>{const items=await this.items(api,job.orderId,job.shopId);this.access(job);return items;};
     let items=await read();
-    if(items.length!==job.ids.length||items.some(i=>!job.ids.includes(i.id)||!['PENDING','READY_TO_SHIP'].includes(i.status)||String(i.shipmentType).toLowerCase()!=='dropshipping'))return this.review(job,'The order changed, was cancelled, or contains items requiring manual fulfilment.');
+    if(items.length!==job.ids.length||items.some(i=>!job.ids.includes(i.id)||!['PENDING','READY_TO_SHIP'].includes(i.status)))return this.review(job,'The order changed, was cancelled, or contains items requiring manual fulfilment.');
     if(job.phase==='waiting'){
       if(items.some(i=>i.status!=='PENDING'||i.trackingNumber))return this.review(job,'This order was already packed or updated outside this workflow.');
       const providers=await this.providers(api,items);this.access(job);
