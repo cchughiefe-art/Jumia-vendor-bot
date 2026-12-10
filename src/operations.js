@@ -6,6 +6,7 @@ import { timingSafeEqual } from "node:crypto";
 // Only explicitly safe identifiers may reach diagnostics. Never accept error messages or request bodies.
 export function failureCode(error) {
   if (Number.isInteger(error?.status)) return "HTTP_" + error.status;
+  if (error?.name === "TypeError" && /network|fetch|socket|connection|timeout/i.test(String(error?.message || ""))) return "NetworkError";
   const value =
     error?.cause?.code || error?.code || error?.name || "UnknownError";
   return /^[A-Za-z0-9_]{1,64}$/.test(value) ? value : "UnknownError";
