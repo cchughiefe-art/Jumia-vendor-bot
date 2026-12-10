@@ -17,7 +17,7 @@ const jid='2348012345678@s.whatsapp.net',photo='https://ng.jumia.is/item.jpg';
 const pdf=Buffer.from('%PDF-1.4\nfixture').toString('base64');
 function fixture(t){
   const dir=mkdtempSync(join(tmpdir(),'auto-fulfilment-')),store=new Store(dir,randomBytes(32).toString('base64'));
-  let now=Date.now();const replies=[],calls=[],documents=[],adminMessages=[];
+  let now=Date.now();const replies=[],calls=[],documents=[],adminMessages=[],telegramCalls=[];
   const shop={id:shopId,name:'Pilot shop',owner:user,credentialKey:'credential:'+user};
   const order={id:oid(1),number:'12345',shopIds:[shopId],createdAt:new Date(now+100).toISOString()};
   let items=[{id:oid(10),shopId,status:'PENDING',shipmentType:'Dropshipping',product:{name:'Phone glass'}}];
@@ -41,15 +41,17 @@ function fixture(t){
     }
   };
   const tools=new SellerTools({store,owner,config:{country:'NG',businessClient:'jumia-ng',ownerPhone:'2348098765432'},ownerApi:{async *pages(){yield [];}},getApi:()=>api,
-    reply:async(chat,text,buttons)=>replies.push({chat,text,buttons}),telegram:async()=>({username:'TestJumiaBot'}),
+    reply:async(chat,text,buttons)=>replies.push({chat,text,buttons}),telegram:async(method,body)=>{telegramCalls.push({method,body});return method==='getMe'?{username:'TestJumiaBot'}:{message_id:telegramCalls.length};},
     wa:{online:true,send:async(text,to)=>{if(state.failAdminSend)throw Error('offline');adminMessages.push({text,to});},sendDocument:async(bytes,name,caption,to)=>{if(state.failSend)throw Error('offline');documents.push({bytes,name,caption,to});}},begin:()=>{},dashboard:()=>{}});
   tools.autoFulfillment=new AutoFulfillment(tools,()=>now);
   function connect(){store.set('sellerShop:'+shopId,shop);store.set('sellerMembership:'+user,['sellerShop:'+shopId]);store.set('credential:'+user,{oauth:{}});store.set('sellerAlert:'+shopId,{jid});store.set('sellerAlert:account:'+user,{jid});store.set('dropoff:'+shopId,{id:hubId,name:'Alaba'});}
   function enable(){connect();store.set('autoFulfillment:'+shopId,{owner:user,credentialKey:shop.credentialKey,jid,hub:{id:hubId,name:'Alaba'},enabled:true,enabledAt:now,revision:'revision-1'});}
+  function connectTelegram(){store.set('sellerShop:'+shopId,shop);store.set('sellerMembership:'+user,['sellerShop:'+shopId]);store.set('credential:'+user,{oauth:{}});store.set('dropoff:'+shopId,{id:hubId,name:'Alaba'});}
+  function enableTelegram(){connectTelegram();store.set('autoFulfillment:'+shopId,{owner:user,credentialKey:shop.credentialKey,jid:'telegram:'+user,hub:{id:hubId,name:'Alaba'},enabled:true,enabledAt:now,revision:'telegram-revision'});}
   function queued(withPhotos=true){tools.autoFulfillment.observe(shop,order,items);tools.autoFulfillment.alertSent(shopId,order.id,jid,withPhotos?[{photo}]:[]);}
   const autoPhoto={shopId,orderId:order.id,jid,owner:user,photo};
   t.after(()=>{store.close();rmSync(dir,{recursive:true,force:true});});
-  return {store,tools,auto:tools.autoFulfillment,shop,order,state,replies,calls,documents,adminMessages,api,connect,enable,queued,autoPhoto,advance:ms=>{now+=ms;},items:()=>items,setItems:value=>{items=value;},job:()=>store.get('autoJob:'+shopId+':'+order.id)};
+  return {store,tools,auto:tools.autoFulfillment,shop,order,state,replies,calls,documents,adminMessages,telegramCalls,api,connect,connectTelegram,enable,enableTelegram,queued,autoPhoto,advance:ms=>{now+=ms;},items:()=>items,setItems:value=>{items=value;},job:()=>store.get('autoJob:'+shopId+':'+order.id)};
 }
 function action(f,text){return f.replies.at(-1).buttons.flat().find(b=>b.text.includes(text)).callback_data;}
 const count=(f,path)=>f.calls.filter(c=>c.path===path).length;
@@ -92,7 +94,7 @@ test('setup verifies hub options, requires a verified number, scopes buttons and
   assert.equal(f.store.get('autoFulfillment:'+shopId).enabled,true);assert.equal(count(f,'/orders/pack'),0);
   await f.tools.handle(user,user,'',action(f,'Pause'));assert.equal(f.store.get('autoFulfillment:'+shopId).enabled,false);
   f.store.remove('sellerAlert:account:'+user);f.store.remove('sellerAlert:'+shopId);
-  await f.auto.setup(user,user);await f.tools.handle(user,user,'',action(f,'Review enabling'));assert.match(f.replies.at(-1).text,/verify/);
+  await f.auto.setup(user,user);await f.tools.handle(user,user,'',action(f,'Review enabling'));assert.match(f.replies.at(-1).text,/Telegram/);
 });
 
 test('old orders and disabled workflows are excluded; observations never reset an existing workflow',async t=>{
@@ -110,6 +112,20 @@ test('details and every available image must be accepted before exact-hub packin
   assert.deepEqual(f.calls.find(c=>c.path==='/orders/pack').body,{orderItems:[{id:oid(10),shipmentProviderId:hubId}]});
   assert.equal(f.documents[0].to,jid);assert.equal(f.documents[0].bytes.toString(),Buffer.from(pdf,'base64').toString());assert.match(f.documents[0].caption,/Pilot shop[\s\S]*12345[\s\S]*Alaba/);
   assert.equal(f.job().labels,undefined);
+});
+
+test('Telegram-only automatic fulfilment sends order details, product photos and PDF labels in Telegram',async t=>{
+  const f=fixture(t);f.enableTelegram();
+  f.setItems([{id:oid(10),shopId,status:'PENDING',shipmentType:'Dropshipping',quantity:1,paidPriceLocal:5320,product:{name:'Phone glass',sellerSku:'PHONE-GLASS',imageUrl:photo}}]);
+  f.auto.observe(f.shop,f.order,f.items());await f.auto.tick();
+  assert.equal(f.job().phase,'done');
+  assert.equal(count(f,'/orders/pack'),1);assert.equal(count(f,'/orders/ready-to-ship'),1);
+  assert.equal(f.telegramCalls.filter(c=>c.method==='sendMessage').length,1);
+  assert.equal(f.telegramCalls.filter(c=>c.method==='sendPhoto').length,1);
+  const doc=f.telegramCalls.find(c=>c.method==='sendDocument');
+  assert.ok(doc);assert.equal(doc.body.get('chat_id'),user);
+  assert.equal(doc.body.get('document').type,'application/pdf');
+  assert.match(doc.body.get('caption'),/Alaba/);
 });
 
 test('a lost response after successful packing is reconciled without a second pack',async t=>{
