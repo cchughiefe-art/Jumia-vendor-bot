@@ -67,15 +67,52 @@ export class WhatsApp {
             console.error('WhatsApp is not linked. Set PAIRING_PHONE to your international phone number using digits only, then restart. QR-code linking is disabled.');
           }
         }
-        if (update.connection === 'open') { this.online = true; this.backoff = 1000; console.log('WhatsApp connected'); }
+        if (update.connection === 'connecting') {
+          console.log('WhatsApp connection is starting...');
+        }
+        if (update.connection === 'open') {
+          this.online = true;
+          this.backoff = 1000;
+          clearTimeout(this.reconnect);
+          this.reconnect = undefined;
+          console.log('WhatsApp connected; saved session is active');
+        }
         if (update.connection === 'close') {
           this.online = false;
-          const status = update.lastDisconnect?.error?.output?.statusCode;
-          if (status === DisconnectReason.loggedOut) { console.error('WhatsApp logged out. Stop bot, back up data, and run npm run reset-wa to relink.'); this.closed = true; return; }
-          const delay = this.backoff; this.backoff = Math.min(60000, this.backoff * 2);
-          this.reconnect = setTimeout(() => this.connect().catch(() => { console.error('WhatsApp reconnect failed; exiting for service restart'); process.exit(1); }), delay);
+          const error = update.lastDisconnect?.error;
+          const status = error?.output?.statusCode ?? error?.statusCode;
+          const detail = String(error?.message || error?.name || 'unknown disconnect').replace(/[\\r\\n]+/g, ' ').slice(0, 180);
+          console.error('WhatsApp connection closed', JSON.stringify({ status: status ?? null, reason: detail }));
+          if (status === DisconnectReason.loggedOut) {
+            console.error('WhatsApp session is logged out. Existing credentials have been preserved. Back up data/bot.db before manually relinking.');
+            this.closed = true;
+            return;
+          }
+          if (this.closed) return;
+          clearTimeout(this.reconnect);
+          const delay = this.backoff;
+          this.backoff = Math.min(60000, this.backoff * 2);
+          console.log(`WhatsApp will retry connection in ${Math.round(delay / 1000)}s`);
+          this.reconnect = setTimeout(() => {
+            this.reconnect = undefined;
+            this.connect().catch(error => {
+              const message = String(error?.message || error).replace(/[\\r\\n]+/g, ' ').slice(0, 180);
+              console.error('WhatsApp reconnect attempt failed:', message);
+              if (!this.closed) {
+                const retryDelay = this.backoff;
+                this.backoff = Math.min(60000, this.backoff * 2);
+                this.reconnect = setTimeout(() => {
+                  this.reconnect = undefined;
+                  this.connect().catch(nextError => console.error('WhatsApp reconnect failed:', String(nextError?.message || nextError).slice(0, 180)));
+                }, retryDelay);
+              }
+            });
+          }, delay);
         }
-      } catch { console.error('WhatsApp pairing/connection failed; restart to retry'); }
+      } catch (error) {
+        const message = String(error?.message || error).replace(/[\\r\\n]+/g, ' ').slice(0, 180);
+        console.error('WhatsApp pairing/connection update failed:', message);
+      }
     });
     sock.ev.on('messages.upsert', event => {
       if (event.type !== 'notify' || this.closed) return;
