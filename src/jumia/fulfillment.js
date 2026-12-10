@@ -21,7 +21,7 @@ export async function fulfillOrder(vendorId, orderId, preferredHubId = null, tra
   if (!vendor) return { ok: false, stage: 'vendor', reason: 'Vendor account not found' };
   try {
     const items = await getOrderItems(vendorId, orderId);
-    const pendingItems = items.filter(item => itemStatus(item) === 'PENDING' && (String(item.shipmentType || '').toLowerCase() === 'dropshipping' || item.isFulfilledByJumia === true));
+    const pendingItems = items.filter(item => itemStatus(item) === 'PENDING');
     if (!pendingItems.length) return { ok: false, stage: 'items', reason: 'No PENDING items remain on this order' };
     const orderItemIds = pendingItems.map(itemId).filter(Boolean);
     if (!orderItemIds.length) return { ok: false, stage: 'items', reason: 'Jumia did not return order item IDs' };
