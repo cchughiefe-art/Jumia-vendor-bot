@@ -541,8 +541,9 @@ export class SellerTools {
       '\nAutomatic fulfilment: '+(auto?.enabled?'enabled':'off')+
       '\nStaff ('+Object.keys(shop.staff||{}).length+'):\n'+staff+
       '\n\nAdmin inspection only. Credentials and private message contents are never displayed.',
-      [row('👤 Vendor onboarding','vendors:user:'+vendor+':all:0'),row('🔄 Refresh shop','adminShop:'+shop.id),
-       row('⬅️ Shop directory','adminShops:0'),row('🔐 Admin station','admin')]);
+      [row('🛒 Open shop operations','adminOpenShop:'+shop.id),row('👤 Vendor onboarding','vendors:user:'+vendor+':all:0')],
+       [row('🔄 Refresh shop','adminShop:'+shop.id),row('⬅️ Shop directory','adminShops:0')],
+       row('🔐 Admin station','admin')]);
   }
   async demo(chat, step = 'home') {
     const text = { home: 'Demo shop\nSample data for a prospective seller. Choose a task to try.',
@@ -691,6 +692,12 @@ export class SellerTools {
       else if (operation === 'admin') await this.admin(user, chat);
       else if (operation === 'adminShops') await this.adminShops(user, chat, /^\d{1,5}$/.test(key || '') ? Number(key) : 0);
       else if (operation === 'adminShop') await this.adminShop(user,chat,key);
+      else if (operation === 'adminOpenShop') {
+        if(user!==this.owner||!uuid.test(key||''))throw Error('Only the platform administrator can open vendor shop operations.');
+        const shop=this.store.get('sellerShop:'+key.toLowerCase());
+        if(!shop)throw Error('Shop not found.');
+        await this.dashboard(user,chat,'seller:open:'+shop.id);
+      }
       else if (operation === 'demo') await this.demo(chat, key);
       else {
         const link = this.links.get(key);
