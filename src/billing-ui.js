@@ -49,9 +49,18 @@ export class BillingUI {
       '\nExisting free accounts stay free.\n\n'+(s.number?'Receiving account\n'+s.bank+'\n'+s.number+'\n'+s.name:'Receiving bank details are not configured. New charges cannot be enabled yet.')+
       '\n\nConfirmed payments: NGN '+paid+'\nPayments awaiting review: '+this.t.store.db.prepare("SELECT COUNT(*) n FROM billing_invoices WHERE state='review'").get().n+
       '\nConfirm actual money received before approving. One bank reference can credit only one invoice.',[
-      row('Invite a free pilot vendor','autoInvite'),row('Give extra free credits','billingGifts:0'),row('Set receiving bank details','billingBank'),
+      row('Invite a free pilot vendor','billingFreePilotInvite'),row('Manage free pilot access','billingFreePilots:0'),row('Give extra free credits','billingGifts:0'),row('Set receiving bank details','billingBank'),
       ...(!s.enabled&&s.number?[this.t.choice(user,'billingEnable',{},'Review enabling new-seller billing')]:[]),
       ...reviews.map(i=>this.t.choice(user,'billingReview',i.id,'Review NGN '+i.amount+' · '+i.id.slice(0,8))),row('Confirmed payment receipts','billingReceipts:0'),row('Refresh','billingAdmin'),home]);
+  }
+  async freePilots(user,chat){
+    if(user!==this.t.owner)throw Error('Only the bot owner can manage free pilot access.');
+    const rows=this.t.store.db.prepare("SELECT k FROM kv WHERE k LIKE 'billingAccount:%' ORDER BY k").all()
+      .map(({k})=>({id:k.slice('billingAccount:'.length),account:this.t.store.get(k)}))
+      .filter(x=>x.id!==user&&x.account?.mode==='free'&&x.account?.freePilot);
+    return this.t.reply(chat,'Free pilot vendors\n\n'+(rows.length?rows.map(x=>'Vendor '+x.id+' · granted '+new Date(x.account.freeGrantedAt||x.account.createdAt||Date.now()).toLocaleDateString('en-GB')).join('\n'):'No active free pilot grants.'),[
+      ...rows.map(x=>this.t.choice(user,'billingFreePilotRevoke',x.id,'Revoke free access · '+x.id)),
+      row('Invite a free pilot vendor','billingFreePilotInvite'),row('Billing administration','billingAdmin'),home]);
   }
   async gifts(user,chat,offset=0){
     if(user!==this.t.owner)throw Error('Only the bot owner can grant free credits.');
@@ -118,6 +127,11 @@ export class BillingUI {
     else if(op==='billingHistory'||op==='billingReceipts')await this.history(user,chat,/^\d{1,5}$/.test(key||'')?Number(key):0,op==='billingReceipts');
     else if(op==='billingAdmin')await this.admin(user,chat);
     else if(op==='billingGifts')await this.gifts(user,chat,/^\d{1,5}$/.test(key||'')?Number(key):0);
+    else if(op==='billingFreePilotInvite'){
+      if(user!==this.t.owner)throw Error('Only the bot owner can invite free pilot vendors.');
+      const invite=this.b.createFreePilotInvite(user),url='https://t.me/Vendorcenter_bot?start=freepilot_'+invite.token;
+      await reply('Free pilot invitation created.\n\nSend this private link to the person you want to invite:\n'+url+'\n\nIt can be used once and expires in 7 days. Free pilot access removes order-credit charges and limits.',[row('Manage free pilot access','billingFreePilots:0'),row('Billing administration','billingAdmin'),home]);
+    }else if(op==='billingFreePilots')await this.freePilots(user,chat);
     else if(op==='billingBank'){
       if(user!==this.t.owner)throw Error('Only the bot owner can set receiving bank details.');
       this.t.flows.set(user,{kind:'billingBank',expires:Date.now()+600000});
@@ -130,7 +144,15 @@ export class BillingUI {
       else if(op==='billingInvoice')await this.invoice(user,chat,v);
       else if(op==='billingReview')await this.invoice(user,chat,v,true);
       else if(op==='billingProof')await this.proof(user,chat,v);
-      else if(op==='billingGiftFor'){
+      else if(op==='billingFreePilotRevoke'){
+        if(user!==this.t.owner)throw Error('Only the bot owner can revoke free pilot access.');
+        const id=v;
+        await reply('Revoke unlimited free pilot access for Telegram account '+id+'? Any remaining trial or paid credits are preserved. New order alerts will use the normal credit rules after those credits are used.',[
+          this.t.choice(user,'billingFreePilotRevokeConfirm',id,'Confirm revoke free access'),row('Back to free pilot vendors','billingFreePilots:0'),home]);
+      }else if(op==='billingFreePilotRevokeConfirm'){
+        const balance=this.b.revokeFreePilot(user,v);
+        await reply('Free pilot access revoked for '+v+'. Remaining credits preserved: '+balance.available+' available, '+balance.held+' reserved.',[row('Manage free pilot access','billingFreePilots:0'),row('Billing administration','billingAdmin'),home]);
+      }else if(op==='billingGiftFor'){
         this.b.giftTarget(user,v.user);this.t.flows.set(user,{kind:'billingGiftAmount',user:v.user,label:v.label,expires:Date.now()+600000});
         await reply('How many extra free order credits should '+v.label+' receive?\nTelegram ID: '+v.user+'\nSend a whole number, for example 10 or 50.',[row('Choose another vendor','billingGifts:0'),row('Billing administration','billingAdmin'),home]);
       }else if(op==='billingGiftConfirm'){
