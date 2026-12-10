@@ -366,6 +366,23 @@ async function handleAdminBroadcastConfirm(ctx) {
   pendingBroadcast = null; await ctx.reply(`✅ Broadcast done.\nDelivered: ${ok}\nFailed: ${fail}`);
 }
 
+export async function sendTelegramHubOptions(vendorId, orderId, options) {
+  if (!bot || !options?.length) return false;
+  const vendor = db.prepare('SELECT telegram_chat_id FROM vendors WHERE id = ?').get(vendorId);
+  if (!vendor?.telegram_chat_id) return false;
+  const keyboard = new InlineKeyboard();
+  options.forEach((hub, index) => keyboard.text(hub.name.slice(0, 55), 'choose_hub_' + index).row());
+  try {
+    await bot.api.sendMessage(vendor.telegram_chat_id, '📦 Choose a default shipment hub for pending order #' + orderId + ':', { reply_markup: keyboard });
+    db.prepare('UPDATE vendors SET pending_hub_options = ?, pending_hub_order_ids = ? WHERE id = ?')
+      .run(JSON.stringify(options), JSON.stringify([orderId]), vendorId);
+    return true;
+  } catch (error) {
+    console.error('[telegram] Hub options could not be sent:', error.message);
+    return false;
+  }
+}
+
 export async function alertAdmin(text) { if (!bot || !config.admin.telegramChatId) return; try { await bot.api.sendMessage(config.admin.telegramChatId, `🚨 ${text}`); } catch (e) {} }
 export async function sendTelegramAlert(vendorId, text) {
   if (!bot) return false; const v = db.prepare('SELECT telegram_chat_id FROM vendors WHERE id = ?').get(vendorId);
