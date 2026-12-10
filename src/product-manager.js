@@ -161,9 +161,9 @@ export class ProductManager {
     if(job.cancelled||this.t.config.signal?.aborted||this.searches.get(job.user)!==job)return false;
     try {
       const d=this.t.store.get(this.key(job.user));
+      const shop=this.t.store.get('sellerShop:'+d?.shopId);
       return d?.id===job.draft && d.step===job.step && d.lookup?.id===job.id && !d.attempted && d.expires>Date.now() &&
-        (this.t.store.get('sellerShop:'+d.shopId)?.owner===job.user && (this.t.store.get('sellerMembership:'+job.user)||[]).includes('sellerShop:'+d.shopId)) ||
-        (job.user===this.t.owner && Boolean(this.t.store.get('sellerShop:'+d.shopId)));
+        Boolean(shop) && (job.user===this.t.owner || (shop.owner===job.user && (this.t.store.get('sellerMembership:'+job.user)||[]).includes('sellerShop:'+d.shopId)));
     } catch {return false;}
   }
   async searchPages(job,api,budget) {
