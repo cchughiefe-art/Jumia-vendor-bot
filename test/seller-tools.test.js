@@ -506,9 +506,9 @@ test('failed WhatsApp alerts can be retried by their vendor and monitored platfo
   assert.match(f.replies.at(-1).text, /Alert delivery history/);
   const retry = button(f, 'Retry ORDER-1');
   await f.tools.handle(other, other, '', retry);
-  assert.equal(f.store.db.prepare('SELECT state FROM notifications WHERE id=?').get(id).state, 'dead');
+  assert.equal(f.store.db.prepare('SELECT state FROM notifications WHERE id=?').get(noticeId).state, 'dead');
   await f.tools.handle(user, user, '', retry);
-  assert.equal(f.store.db.prepare('SELECT state FROM notifications WHERE id=?').get(id).state, 'pending');
+  assert.equal(f.store.db.prepare('SELECT state FROM notifications WHERE id=?').get(noticeId).state, 'pending');
   assert.equal(f.store.db.prepare('SELECT state FROM alert_deliveries WHERE id=?').get(id).state, 'pending');
 
   await f.tools.handle(user, user, '', 'tools:adminAlerts:0');
@@ -527,5 +527,5 @@ test('platform admin can retry a vendor alert but stale or foreign alerts cannot
   assert.equal(f.store.retryAlert(other, id, owner), false);
   assert.equal(f.store.retryAlert(owner, id, owner), true);
   assert.equal(f.store.retryAlert(owner, id, owner), false);
-  assert.equal(f.store.db.prepare('SELECT state FROM notifications WHERE id=?').get(id).state, 'pending');
+  assert.equal(f.store.db.prepare('SELECT state FROM notifications WHERE id=?').get(noticeId).state, 'pending');
 });
