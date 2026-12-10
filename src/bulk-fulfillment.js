@@ -20,7 +20,7 @@ export class BulkFulfillment {
   async access(user, shopId) {
     const shop = (await this.shops(user)).find((shop) => shop.id === shopId);
     if (!shop || (shop.owner !== user && user!==this.owner && shop.staff?.[user] !== "packing"))
-      throw Error("Only the owner, platform administrator or packing staff can fulfil these orders.");
+      throw Error("Only the owner or packing staff, or the platform administrator, can fulfil these orders.");
     const error = this.writeError(user===this.owner?user:shop.owner);
     if (error) throw Error(error);
     return shop;
