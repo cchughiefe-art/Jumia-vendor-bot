@@ -1,7 +1,8 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { chdir, loadEnvFile } from 'node:process';
-import { dirname, fileURLToPath } from 'node:url';
+import { dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const root = dirname(fileURLToPath(import.meta.url));
 chdir(root);
@@ -10,7 +11,7 @@ chdir(root);
 // bootstrap. Repair an incomplete install before importing application modules.
 if (!existsSync('node_modules/pdf-lib/package.json')) {
   console.log('📦 pdf-lib is missing. Installing locked project dependencies...');
-  const install = spawnSync('npm', ['ci', '--include=optional'], {
+  const install = spawnSync('npm', ['install', '--include=optional', '--no-audit', '--no-fund'], {
     cwd: root,
     stdio: 'inherit',
     env: process.env
