@@ -194,7 +194,7 @@ export class SellerTools {
     ]);
   }
   async pickShop(user, chat, kind, ownedOnly = false) {
-    const shops = (await this.shops(user)).filter(shop => !ownedOnly || shop.owner === user);
+    const shops = (await this.shops(user)).filter(shop => !ownedOnly || shop.owner === user || user===this.owner);
     if (!shops.length) return this.reply(chat, 'No eligible shops connected. Tap Connect Jumia.', [row('Connect Jumia', 'connect'), home]);
     if (shops.length === 1) return this.openShop(user, chat, kind, shops[0]);
     return this.reply(chat, 'Choose a shop', [...shops.map(shop => this.choice(user, kind, shop.id, shop.name)), home]);
@@ -366,12 +366,12 @@ export class SellerTools {
   }
   async invite(user, chat, value) {
     if (!['viewer','packing'].includes(value.role)) throw new Error('Invalid staff role.');
-    const ids=[...new Set(value.shopIds||[value.shopId])];
-    const owned=await this.shops(user),shops=ids.map(id=>owned.find(entry=>entry.id===id&&entry.owner===user));
-    if(!ids.length||ids.length>50||shops.some(shop=>!shop))throw new Error('Only the shop owner can invite staff.');
-    for(const shop of shops){const error=this.staffError(user,shop);if(error)throw new Error(error);}
+    const ids=[...new Set(value.shopIds||[value.shopId])],platformAdmin=user===this.owner;
+    const owned=await this.shops(user),shops=ids.map(id=>owned.find(entry=>entry.id===id&&(entry.owner===user||platformAdmin)));
+    if(!ids.length||ids.length>50||shops.some(shop=>!shop))throw new Error('Only the shop owner or platform administrator can invite staff.');
+    if(!platformAdmin)for(const shop of shops){const error=this.staffError(user,shop);if(error)throw new Error(error);}
     const code=token();
-    this.store.set('staffInvite:'+digest(code),{owner:user,shopId:ids[0],shopIds:ids,role:value.role,expires:Date.now()+900000});
+    this.store.set('staffInvite:'+digest(code),{owner:user,platformAdmin,shopId:ids[0],shopIds:ids,role:value.role,expires:Date.now()+900000});
     const bot=await this.telegram('getMe',{}).catch(()=>null);
     const url=/^[A-Za-z0-9_]+$/.test(bot?.username||'')?'https://t.me/'+bot.username+'?start=invite_'+code:undefined;
     return this.reply(chat,shops.map(shop=>shop.name).join('\n')+'\nInvitation for '+value.role+'\nExpires in 15 minutes and works once. Share it only with your intended staff member.\n\n'+(url||'Ask the staff member to send /join '+code),[row('Manage staff','staffAdmin'),home]);
@@ -383,8 +383,9 @@ export class SellerTools {
       const invite=this.store.get('staffInvite:'+digest(code)),ids=invite&&(invite.shopIds||[invite.shopId]);
       if(!invite||invite.expires<=Date.now()||!['viewer','packing'].includes(invite.role)||!Array.isArray(ids)||!ids.length||ids.length>50)throw new Error('The invitation expired or was revoked.');
       const shops=[...new Set(ids)].map(id=>this.store.get('sellerShop:'+id));
-      if(shops.some(shop=>!shop||shop.owner!==invite.owner))throw new Error('The invitation expired or was revoked.');
-      if(user===invite.owner)throw new Error('You already own this shop.');
+      const platformInvite=invite.platformAdmin===true&&invite.owner===this.owner;
+      if(shops.some(shop=>!shop||(!platformInvite&&shop.owner!==invite.owner)))throw new Error('The invitation expired or was revoked.');
+      if(shops.some(shop=>shop.owner===user))throw new Error('You already own one of these shops.');
       for(const shop of shops){const error=this.staffError(shop.owner,shop,user);if(error)throw new Error(error);}
       for(const shop of shops)this.store.set('sellerShop:'+shop.id,{...shop,staff:{...shop.staff,[user]:invite.role}});
       this.store.set('sellerMembership:'+user,[...new Set([...(this.store.get('sellerMembership:'+user)||[]),...shops.map(shop=>'sellerShop:'+shop.id)])]);
@@ -394,8 +395,8 @@ export class SellerTools {
     return this.reply(chat,'You now have staff access to '+names,[home]);
   }
   async removeStaff(user, chat, value) {
-    const shop = (await this.shops(user)).find(entry => entry.id === value.shopId && entry.owner === user);
-    if (!shop) throw new Error('Only the shop owner can remove staff.');
+    const shop = (await this.shops(user)).find(entry => entry.id === value.shopId && (entry.owner === user || user===this.owner));
+    if (!shop) throw new Error('Only the shop owner or platform administrator can remove staff.');
     this.store.transaction(() => {
       const staff = { ...shop.staff }; delete staff[value.id];
       this.store.set('sellerShop:' + shop.id, { ...shop, staff });
@@ -406,7 +407,7 @@ export class SellerTools {
     return this.reply(chat, 'Staff access removed from ' + shop.name, [home]);
   }
   async disconnect(user, chat, id) {
-    const shop = (await this.shops(user)).find(entry => entry.id === id && entry.owner === user && !entry.legacy);
+    const shop = (await this.shops(user)).find(entry => entry.id === id && (entry.owner === user || user===this.owner) && !entry.legacy);
     if (!shop) throw new Error('This connection cannot be removed from your account.');
     this.store.transaction(() => {
       for (const person of [user, ...Object.keys(shop.staff || {})]) {
@@ -543,8 +544,9 @@ export class SellerTools {
       '\n\nAdmin inspection only. Credentials and private message contents are never displayed.',
       [
         [...row('🛒 Open shop operations','adminOpenShop:'+shop.id),...row('👤 Vendor onboarding','vendors:user:'+vendor+':all:0')],
-        [...row('🔄 Refresh shop','adminShop:'+shop.id),...row('⬅️ Shop directory','adminShops:0')],
-        row('🔐 Admin station','admin')
+        [...row('👥 Staff access','staff:'+shop.id),...row('⚙️ Shop settings','dropoff:'+shop.id)],
+       [...row('🔌 Disconnect shop','disconnect:'+shop.id),...row('🔄 Refresh shop','adminShop:'+shop.id)],
+       row('⬅️ Shop directory','adminShops:0'),row('🔐 Admin station','admin')
       ]);
   }
   async demo(chat, step = 'home') {
