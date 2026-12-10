@@ -1154,7 +1154,7 @@ async function sellerDashboard(user, chat, action, args = []) {
   if (operation === 'staff') {
     const [id, access] = args;
     if (id === user || !/^[1-9]\d{0,15}$/.test(id || '') || !['viewer', 'packing', 'off'].includes(access)) return telegramReply(chat, 'Invalid staff assignment.', back);
-    const staffError = access !== 'off' && sellerTools.staffError(user, shop, id);
+    const staffError = access !== 'off' && user!==telegramOwner && sellerTools.staffError(user, shop, id);
     if (staffError) return telegramReply(chat, staffError, back);
     store.transaction(() => {
       const key = 'sellerShop:' + shop.id.toLowerCase();
