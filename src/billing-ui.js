@@ -137,7 +137,7 @@ export class BillingUI {
       this.t.flows.set(user,{kind:'billingBank',expires:Date.now()+600000});
       await reply('Send the bank name, 10-digit account number and account name in one message.\nExample: BANK NAME 0123456789 ACCOUNT NAME\nYou can also separate the three details with |.\n\nThese details will be shown to paying sellers. Never send a PIN, password, BVN, card details or OTP.',[row('Billing administration','billingAdmin'),home]);
     }else{
-      const link=this.t.links.get(key);
+      const link=this.t.getLink(key);
       if(!link||link.user!==user||link.kind!==op||link.expires<=Date.now())throw Error('Billing button expired. Open Billing again.');
       const v=link.value;
       if(op==='billingBuy'){const i=this.b.create(user,v);await this.invoice(user,chat,i.id);}
