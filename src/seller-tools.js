@@ -657,7 +657,6 @@ export class SellerTools {
     ]);
     const adminAction = toolAction && adminOperations.has(action.slice('tools:'.length).split(':')[0]);
     if (user !== this.owner && (adminCommand || adminAction)) {
-      if (callbackId) await this.telegram('answerCallbackQuery', { callback_query_id: callbackId, text: 'Only the bot owner can use this control.' }).catch(() => {});
       await this.reply(chat, '⛔ Only the bot owner can use this control.', [home]);
       return true;
     }
@@ -676,7 +675,6 @@ export class SellerTools {
     if (!toolAction && !join && !command && !newStart && !dashboardNav && !freePilotJoin && !(flow && !action && !input.startsWith('/')) && input !== '/tools') return false;
     if (updateId !== undefined && !this.store.acceptMessage('telegram:' + updateId)) return true;
     if (toolAction) this.flows.delete(user);
-    if (action && callbackId) await this.telegram('answerCallbackQuery', { callback_query_id: callbackId }).catch(() => {});
     try {
       if(await this.autoFulfillment.handle(user,chat,input,action))return true;
       if(await this.billingUI.handle(user,chat,input,action,message))return true;
