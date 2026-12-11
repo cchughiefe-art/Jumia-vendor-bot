@@ -383,10 +383,7 @@ const sendShippingLabel = createShippingLabelSender({
   offerLabel: (...args) => sellerTools.offerLabel(...args)
 });
 
-function rememberFulfillment(id) {
-  const previous = store.get('telegramFulfillmentOrders') || [];
-  store.set('telegramFulfillmentOrders', [id, ...previous.filter(order => order !== id)].slice(0, 50));
-}
+const rememberFulfillment = fulfillmentUi.rememberFulfillment;
 
 const fulfillmentUi = createFulfillmentUi({
   store, orderIdPattern, pendingOrders, telegramReply, orderButton
