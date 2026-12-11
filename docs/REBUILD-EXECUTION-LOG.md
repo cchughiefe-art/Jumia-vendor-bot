@@ -17,6 +17,8 @@
 - Extracted recurring job registration into `src/app/background-services.js`, preserving Telegram and legacy polling modes, WhatsApp-offline guards and per-service health reporting.
 - Extracted Telegram profile publication and readback verification into `src/telegram/profile.js`.
 - Extracted the AES-256-GCM persistence codec into `src/persistence/data-crypto.js`; the SQLite store now delegates value encryption/decryption to this module without changing the database schema or ciphertext format.
+- Extracted encrypted key/value SQL operations into `src/persistence/kv-repository.js`; `Store` delegates its `get`, `set` and `remove` operations to the repository while retaining its existing API, SQLite table and encryption codec.
+- Added repository contract tests for encrypted round trips, deletion and dependency validation.
 - Added codec tests for UTF-8 round trips, tamper detection, wrong keys and truncated ciphertext, and included the module in syntax checks.
 - Extracted order-status normalization, status labels and shipment-history presentation into `src/orders/status.js`; the existing shipment observer re-exports the helpers to preserve its current public interface.
 - Extracted shipment event classification into pure `src/orders/shipment-events.js`. The shipment observer now delegates ready-to-ship, status-transition and cancellation event decisions to that module while retaining queueing, history persistence and legacy replay handling at the application boundary.
