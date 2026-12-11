@@ -111,7 +111,7 @@ export async function stageRelease(
     const pkg = JSON.parse(await readFile(join(temp, "package.json"), "utf8"));
     if (pkg.type !== "module") throw Error("Unsupported package format");
     await run("npm", ["ci", "--omit=dev", "--no-audit", "--no-fund"], temp);
-    for (const entry of entries.filter((x) => /\\.(?:js|mjs)$/.test(x.path)))
+    for (const entry of entries.filter((x) => x.path.endsWith(".js") || x.path.endsWith(".mjs")))
       await run(process.execPath, ["--check", entry.path], temp);
     if (!entries.some((entry) => entry.path.startsWith("test/")))
       throw Error("Release has no verification suite");
