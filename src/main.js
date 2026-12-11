@@ -32,8 +32,6 @@ function networkFailureCode(error) {
   return /^[A-Za-z0-9_]+$/.test(code) ? code : 'UnknownError';
 }
 
-function digits(name, required = false) { const v = process.env[name] || ''; if ((required && !v) || (v && !/^\d{8,16}$/.test(v))) throw new Error(`${name} must contain international digits without +`); return v; }
-function number(name, fallback, min, max) { const n = Number(process.env[name] || fallback); if (!Number.isInteger(n) || n < min || n > max) throw new Error(`Invalid ${name}`); return n; }
 let importedOwnerCredential;
 let legacyImportError;
 const c = {
