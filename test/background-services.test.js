@@ -15,7 +15,7 @@ function harness(telegramEnabled, online = true) {
     discardLegacyOrderNotices: fn('discard-legacy'), scanShipmentWatches: fn('shipments'),
     scanSellerAlerts: fn('seller-alerts'), deliverSellerNotifications: fn('seller-delivery'),
     automaticFulfillment: fn('fulfilment'), deliverAdminAlerts: fn('fulfilment-admin'),
-    scanStockWatches: fn('stock'), sellerToolsTick: fn('seller-tools'),
+    scanStockWatches: fn('stock'), scanStockCatalog: fn('catalog-stock'), sellerToolsTick: fn('seller-tools'),
     deliverOrderPhotos: fn('photos'), checkReliability: fn('reliability'),
     scheduledBackup: fn('backup'), prune: fn('prune')
   });
@@ -24,7 +24,7 @@ function harness(telegramEnabled, online = true) {
 
 test('Telegram mode registers its dedicated workers and excludes legacy polling', async () => {
   const h = harness(true);
-  for (const name of ['ownerFeeds','writeRecovery','telegramProfile','telegramReplies','feedReplies','ownerAlerts','orderUpdates','sellerAlerts','sellerDelivery','automaticFulfilment','automaticFulfilmentAdmin','stockWatches','sellerTools','photos','reliability','backup','retention']) {
+  for (const name of ['ownerFeeds','writeRecovery','telegramProfile','telegramReplies','feedReplies','ownerAlerts','orderUpdates','sellerAlerts','sellerDelivery','automaticFulfilment','automaticFulfilmentAdmin','stockWatches','stockCatalogScan','sellerTools','photos','reliability','backup','retention']) {
     assert.ok(h.jobs.has(name), name);
   }
   assert.equal(h.jobs.has('jumia'), false);
@@ -32,6 +32,7 @@ test('Telegram mode registers its dedicated workers and excludes legacy polling'
   assert.deepEqual(h.calls, ['telegram-replies']);
   assert.deepEqual(h.successes, ['telegramReplies']);
   assert.equal(h.jobs.get('telegramProfile').interval, 300000);
+  assert.equal(h.jobs.get('stockCatalogScan').interval, 3000);
 });
 
 test('legacy mode schedules Jumia scans and skips Telegram-only workers', async () => {
