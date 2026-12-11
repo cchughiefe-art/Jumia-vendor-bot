@@ -14,6 +14,7 @@
 - Moved runtime configuration composition out of `main.js`, preserving legacy credential fallback, explicit environment overrides and mutable country selection.
 - Extracted the operations health HTTP adapter into `src/app/health-server.js` with live/readiness/authentication tests.
 - Extracted Telegram HTTP transport, error normalization and 429 backoff into `src/telegram/client.js` with focused transport tests.
+- Extracted recurring job registration into `src/app/background-services.js`, preserving Telegram and legacy polling modes, WhatsApp-offline guards and per-service health reporting.
 
 ### Verification status
 - Repository changes are committed to the rebuild branch.
