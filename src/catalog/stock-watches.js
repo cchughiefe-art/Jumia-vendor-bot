@@ -37,7 +37,10 @@ export function createStockWatchService({
     let processed = 0;
     const connected = shops().filter(shop => shop && typeof shop.id === 'string' &&
       typeof shop.owner === 'string' && shop.disabled !== true && shop.credentialKey);
-    for (const shop of connected) {
+    const start = connected.length ? (Number(store.get('stockCatalogShopOffset')) || 0) % connected.length : 0;
+    const ordered = connected.slice(start).concat(connected.slice(0, start));
+    for (let shopIndex = 0; shopIndex < ordered.length; shopIndex++) {
+      const shop = ordered[shopIndex];
       if (processed >= batchLimit) break;
       const apiForShop = getApi(shop);
       if (typeof apiForShop?.productsPage !== 'function') continue;
@@ -74,8 +77,8 @@ export function createStockWatchService({
           const previous = store.get(stateKey) || { alerted: false };
           const transition = stockWatchTransition({ alerted: previous.alerted, threshold: lowStockThreshold }, actual);
           if (transition.changed && transition.low) {
-            await reply(shop.owner, 'Low stock · ' + variant.sku + '\\nShop: ' + (shop.name || shop.id) +
-              '\\nGlobal stock: ' + actual + ' units. Threshold: ' + lowStockThreshold + '.');
+            await reply(shop.owner, 'Low stock · ' + variant.sku + '\nShop: ' + (shop.name || shop.id) +
+              '\nGlobal stock: ' + actual + ' units. Threshold: ' + lowStockThreshold + '.');
           }
           store.set(stateKey, { alerted: transition.low, stock: actual, checkedAt: now() });
         } catch {
@@ -91,6 +94,7 @@ export function createStockWatchService({
         store.set('stockCatalogCompleted:' + shop.id, now());
       }
     }
+    if (connected.length) store.set('stockCatalogShopOffset', (start + 1) % connected.length);
     return { processed, shops: connected.length };
   }
 
