@@ -19,6 +19,9 @@
 - Extracted the AES-256-GCM persistence codec into `src/persistence/data-crypto.js`; the SQLite store now delegates value encryption/decryption to this module without changing the database schema or ciphertext format.
 - Added codec tests for UTF-8 round trips, tamper detection, wrong keys and truncated ciphertext, and included the module in syntax checks.
 - Extracted order-status normalization, status labels and shipment-history presentation into `src/orders/status.js`; the existing shipment observer re-exports the helpers to preserve its current public interface.
+- Extracted shipment event classification into pure `src/orders/shipment-events.js`. The shipment observer now delegates ready-to-ship, status-transition and cancellation event decisions to that module while retaining queueing, history persistence and legacy replay handling at the application boundary.
+- Added focused tests for first-ready alerts, repeated-ready suppression, shipped transitions and cancellation replay semantics.
+- Added syntax checks for the shipment observer and its extracted domain modules. During review, removed the duplicate shipment-details implementation left in the observer after extraction.
 - Added focused tests for cancellation normalization, status labels, tracking-number deduplication and shipment-history output.
 - Extracted issued-credit arithmetic into pure `src/billing/ledger.js`; `Billing.issued()` now reads/decrypts persisted rows and delegates the reconciliation calculation to the domain module. This preserves the existing ledger semantics while making standard and gifted-credit accounting independently testable.
 - Added ledger tests for charged/reserved/released credits, separate gifted-credit holds and counter mismatches.
