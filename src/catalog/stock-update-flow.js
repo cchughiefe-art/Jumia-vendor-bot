@@ -60,5 +60,5 @@ export function createStockUpdateFlow(d) {
    return reply('Confirm stock update\n\n'+variant.label+'\n'+flow.currentLabel+'\nNew total: '+input+' units',buttons([['Confirm','confirm'],['Cancel','cancel']]));
   }
  }
- return {handleStock,clear(){flow=undefined;},hasActiveSession(){return Boolean(flow);}};
+ return {handleStock,clear(){flow=undefined;},hasActiveSession(){return Boolean(flow);},snapshot(){return flow?{...flow}:undefined;}};
 }
