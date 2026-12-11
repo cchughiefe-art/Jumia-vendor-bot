@@ -133,9 +133,10 @@ export class BillingUI {
     else if(op==='billingAdmin')await this.admin(user,chat);
     else if(op==='billingAudit'){
       if(user!==this.t.owner)throw Error('Only the bot owner can audit vendor order credits.');
-      const repaired=this.b.reconcileAll(user),remaining=this.b.auditAccounts().filter(a=>a.mismatch);
-      await reply('Order-credit ledger audit complete.\nAccounts repaired: '+repaired.filter(a=>a.repaired).length+
-        '\nAccounts already correct: '+(this.b.auditAccounts().length-repaired.length)+
+      const repaired=this.b.reconcileAll(user),finalAudit=this.b.auditAccounts(),remaining=finalAudit.filter(a=>a.mismatch);
+      const repairedCount=repaired.filter(a=>a.repaired).length;
+      await reply('Order-credit ledger audit complete.\nAccounts repaired: '+repairedCount+
+        '\nAccounts already correct: '+(finalAudit.length-repairedCount-remaining.length)+
         '\nAccounts needing manual review: '+remaining.length+
         (repaired.some(a=>a.error)?'\nSome balances were left unchanged because their ledger did not support a safe repair.':'')+
         '\n\nNo payments or order records were deleted.',[row('Refresh billing administration','billingAdmin'),home]);
