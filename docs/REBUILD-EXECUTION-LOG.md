@@ -173,3 +173,11 @@
 - Added an empty-queue integration test and syntax checks for the service and test.
 - CI remains queued for the latest branch head; full-suite verification is still outstanding. Production `main`, the live database, and the WhatsApp session remain untouched.
 
+## Telegram polling and worker lifecycle extraction
+
+- Moved Telegram long polling, webhook conflict recovery, bot authentication checks, durable inbox recovery, intake throttling, callback acknowledgement, dedicated message/callback worker scheduling, retry backoff, and worker draining into `src/telegram/polling.js`.
+- Preserved the separate message and callback pools and their shared tenant locks. Interrupted in-flight writes remain marked for review rather than blindly replayed.
+- Moved the worker's running/done/review state transitions and recovery response with the polling service.
+- Added focused tests for successful job completion and failed-job review/recovery handling, plus syntax checks.
+- The Telegram message/callback command router remains the next extraction target. CI remains pending; production `main`, the live database, and the WhatsApp session are untouched.
+
