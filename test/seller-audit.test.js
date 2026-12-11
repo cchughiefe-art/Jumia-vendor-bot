@@ -21,6 +21,25 @@ import { createSellerShopClient } from '../src/jumia/seller-shop-client.js';
 import { createTelegramReplyDelivery } from '../src/telegram/reply-delivery.js';
 import { createFeedActivity } from '../src/telegram/feed-activity.js';
 import { createFeedUi } from '../src/telegram/feed-ui.js';
+import { createStockWatchService } from '../src/catalog/stock-watches.js';
+import { createStockCatalogScanner } from '../src/catalog/stock-catalog-scanner.js';
+import { createStockUpdateFlow } from '../src/catalog/stock-update-flow.js';
+import { fulfillmentItems, availableProviders, pendingUnpacked } from '../src/orders/fulfillment-selection.js';
+import { createShippingLabelSender } from '../src/telegram/shipping-label.js';
+import { createSellerAlertConfigurator } from '../src/notifications/seller-alert-configuration.js';
+import { createOrderAlertStatus } from '../src/notifications/order-alert-status.js';
+import { createSellerNotificationDelivery } from '../src/notifications/seller-notification-delivery.js';
+import { createSellerOrderDiscovery } from '../src/notifications/seller-order-discovery.js';
+import { createSellerDashboard } from '../src/orders/seller-dashboard.js';
+import { createOutboxDelivery } from '../src/notifications/outbox-delivery.js';
+import { createTelegramPollingService } from '../src/telegram/polling.js';
+import { createTelegramUpdateRouter } from '../src/telegram/update-router.js';
+import { createOrderImageDelivery } from '../src/telegram/order-images.js';
+import { createWriteFeedRecovery } from '../src/orders/write-feed-recovery.js';
+import { buildSellerOrderScanQueries } from '../src/orders/order-scan-queries.js';
+import { createOrderBrowser } from '../src/orders/order-browser.js';
+import { createFulfillmentUi } from '../src/orders/fulfillment-ui.js';
+import { createFulfillmentHandler } from '../src/orders/fulfillment-handler.js';
 import { registerBackgroundServices } from '../src/app/background-services.js';
 import { publishTelegramProfile } from '../src/telegram/profile.js';
 import { createDashboardRefreshScheduler } from '../src/telegram/dashboard-refresh.js';
@@ -581,7 +600,7 @@ function harness(t, realLimiter = false) {
     async sendPhoto(photo, caption, jid = '2348000000000@s.whatsapp.net') { sent.push({ photo, caption, jid }); }
   }
   context = vm.createContext({
-    BulkFulfillment, CancellationAlerts, TelegramPanels, editFailure, AsyncLocalStorage, Navigation, createRuntimeConfig, readInteger, createServer, startHealthServer, createTelegramClient, createSellerShopClient, createTelegramReplyDelivery, createFeedActivity, createFeedUi, registerBackgroundServices, publishTelegramProfile, createDashboardRefreshScheduler, readGlobalStock, stockLabel, stockWatchTransition, jumiaPhoto, catalogPhoto, money, itemMoney, createTelegramUpdateProcessor, createWhatsAppOrderAlert, orderMightBelong, verifiedOrder, orderQueuePages, uploadSnapshot, TenantExecutor, Supervisor, shipmentStatuses, observeShipment, shipmentDetails, Operations, failureCode, authorizeOperations, verifiedBackup, Store, Jumia: Client, Commands, Monitor, createOnboarding, VendorProgress, SellerTools, importLegacyVendors, randomUUID, randomInt, createHash,
+    BulkFulfillment, CancellationAlerts, TelegramPanels, editFailure, AsyncLocalStorage, Navigation, createRuntimeConfig, readInteger, createServer, startHealthServer, createTelegramClient, createSellerShopClient, createTelegramReplyDelivery, createFeedActivity, createFeedUi, createStockWatchService, createStockCatalogScanner, createStockUpdateFlow, fulfillmentItems, availableProviders, pendingUnpacked, createShippingLabelSender, createSellerAlertConfigurator, createOrderAlertStatus, createSellerNotificationDelivery, createSellerOrderDiscovery, createSellerDashboard, createOutboxDelivery, createTelegramPollingService, createTelegramUpdateRouter, createOrderImageDelivery, createWriteFeedRecovery, buildSellerOrderScanQueries, createOrderBrowser, createFulfillmentUi, createFulfillmentHandler, registerBackgroundServices, publishTelegramProfile, createDashboardRefreshScheduler, readGlobalStock, stockLabel, stockWatchTransition, jumiaPhoto, catalogPhoto, money, itemMoney, createTelegramUpdateProcessor, createWhatsAppOrderAlert, orderMightBelong, verifiedOrder, orderQueuePages, uploadSnapshot, TenantExecutor, Supervisor, shipmentStatuses, observeShipment, shipmentDetails, Operations, failureCode, authorizeOperations, verifiedBackup, Store, Jumia: Client, Commands, Monitor, createOnboarding, VendorProgress, SellerTools, importLegacyVendors, randomUUID, randomInt, createHash,
     resolve, apiDate, URL, Buffer, FormData, Blob, AbortSignal, AbortController,
     fetch: fetcher, delay: async () => {}, WhatsApp: WA,
     console: { error: (...args) => logs.push(args), log: () => {} },
