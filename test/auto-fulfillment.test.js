@@ -149,7 +149,7 @@ test('Telegram-only automatic fulfilment sends one order alert with one image an
   assert.equal(count(f,'/orders/pack'),1);assert.equal(count(f,'/orders/ready-to-ship'),1);
   assert.equal(f.telegramCalls.filter(c=>c.method==='sendMessage').length,0);
   assert.equal(f.telegramCalls.filter(c=>c.method==='sendPhoto').length,1);
-  assert.match(f.telegramCalls.find(c=>c.method==='sendPhoto').body.caption,/Phone glass[\\s\\S]*PHONE-GLASS/);
+  assert.match(f.telegramCalls.find(c=>c.method==='sendPhoto').body.caption,/Phone glass.*PHONE-GLASS/);
   const doc=f.telegramCalls.find(c=>c.method==='sendDocument');
   assert.ok(doc);assert.equal(doc.body.get('chat_id'),user);
   assert.equal(doc.body.get('document').type,'application/pdf');
