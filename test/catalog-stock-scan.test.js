@@ -36,7 +36,7 @@ function setup({ batchSize = 1, stock = 2 } = {}) {
     owner: '123',
     dashboard: []
   });
-  return { service, values, messages, get pageCalls() { return pageCalls; } };
+  return { service, values, messages, getPageCalls: () => pageCalls };
 }
 
 test('catalogue stock scan resumes from its persisted variation cursor', async () => {
@@ -70,13 +70,13 @@ test('catalogue stock scan reports low stock once per SKU transition', async () 
 });
 
 test('completed catalogue waits until the next 24-hour cycle', async () => {
-  const { service, pageCalls, values } = setup({ batchSize: 2, stock: 20 });
+  const { service, getPageCalls, values } = setup({ batchSize: 2, stock: 20 });
   await service.scanCatalog();
   await service.scanCatalog();
   const completedAt = values.get('stockCatalogCompleted:shop-1');
   assert.equal(typeof completedAt, 'number');
-  const callsBefore = pageCalls;
+  const callsBefore = getPageCalls();
   await service.scanCatalog();
-  assert.equal(pageCalls, callsBefore);
+  assert.equal(getPageCalls(), callsBefore);
   assert.equal(values.get('stockCatalogCompleted:shop-1'), completedAt);
 });
