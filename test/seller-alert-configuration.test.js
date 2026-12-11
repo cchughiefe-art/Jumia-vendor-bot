@@ -13,7 +13,7 @@ function fixture() {
   const wa = { online: true, async send(message, jid) { sent.push({ message, jid }); } };
   const service = createSellerAlertConfigurator({
     store, wa, vendorProgress: { mark: (...args) => progress.push(args) },
-    telegramReply: async (...args) => replies.push(args),
+    telegramReply: async (...args) => { replies.push(args); },
     owner: '100', ownerPhone: '2348000000000',
     sellerMembership: user => store.get('sellerMembership:' + user) || []
   });
