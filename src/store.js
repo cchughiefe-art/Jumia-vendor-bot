@@ -5,6 +5,7 @@ import {
   randomBytes,
   createHmac,
 } from "node:crypto";
+import { sealData, unsealData } from "./persistence/data-crypto.js";
 
 export class Store {
   constructor(dir, key, { snapshot = false } = {}) {
