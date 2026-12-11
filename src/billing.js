@@ -142,7 +142,8 @@ export class Billing {
       .map(({k})=>k.slice('billingAccount:'.length)).filter(user=>person(user)&&user!==this.owner);
     return users.map(user=>this.issued(user));
   }
-  reconcile(user) {
+  reconcile(actor,user) {
+    if(actor!==this.owner)throw Error('Only the bot owner can reconcile vendor order credits.');
     if(user===this.owner)throw Error('The platform owner has free access and is not part of vendor order-credit billing.');
     return this.store.transaction(()=>{
       const report=this.issued(user);
@@ -163,7 +164,7 @@ export class Billing {
     const results=[];
     for(const report of this.auditAccounts()){
       if(!report.mismatch)continue;
-      try{results.push(this.reconcile(report.user));}
+      try{results.push(this.reconcile(actor,report.user));}
       catch(error){results.push({user:report.user,repaired:false,error:error.message,mismatch:true});}
     }
     return results;
