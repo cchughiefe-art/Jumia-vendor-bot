@@ -212,3 +212,11 @@
 - Moved Telegram order-image delivery ahead of order-browser construction, restored fulfillment UI initialization before reading its methods, and introduced lazy proxies for SellerTools and Commands where services must be composed before those application objects are fully initialized.
 - This keeps the original circular application relationships intact without eagerly reading uninitialized bindings. The fix is source-reviewed but still requires the queued CI run and runtime startup verification.
 
+## Scoped Jumia seller API client extraction and restoration
+
+- Restored the connected-shop API factory to the rebuild composition root and moved it into `src/jumia/seller-shop-client.js`.
+- Preserved owner/staff authorization before every request, write restrictions for viewer/packing roles, legacy owner credential reuse, shop-specific OAuth isolation, audit/write account scoping, per-credential request rate limiting, and serialized token refresh.
+- Added tests for revoked ownership, legacy token delegation, and missing connected-shop credentials.
+- This review also caught that the seller API factory had been absent from the rebuild composition root. It is now explicitly wired before stock scanning and seller services are constructed.
+- CI and runtime startup verification remain outstanding. Production `main`, the live database, and the WhatsApp session remain untouched.
+
