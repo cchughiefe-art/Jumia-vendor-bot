@@ -132,9 +132,10 @@ export class Billing {
     const bonusCharged=rows.filter(row=>row.state==='charged'&&JSON.parse(this.store.unseal(row.body)).creditSource==='bonus').length;
     const bonusHeld=rows.filter(row=>row.state==='reserved'&&JSON.parse(this.store.unseal(row.body)).creditSource==='bonus').length;
     const bonusExpected={available:gifts-bonusCharged-bonusHeld,held:bonusHeld,used:bonusCharged};
-    return {user,mode:account.mode,balance,expected,issued:{paid,trial,gifted:gifts,total:issued},bonus:account.bonus||{available:0,held:0,used:0},bonusExpected,counts,
+    const bonus=account.bonus||{available:0,held:0,used:0};
+    return {user,mode:account.mode,balance,expected,issued:{paid,trial,gifted:gifts,total:issued},bonus,bonusExpected,counts,
       mismatch:balance.available!==expected.available||balance.held!==expected.held||balance.used!==expected.used||
-        (account.bonus&&(account.bonus.available!==bonusExpected.available||account.bonus.held!==bonusExpected.held||account.bonus.used!==bonusExpected.used))};
+        ((account.bonus||gifts>0)&&(bonus.available!==bonusExpected.available||bonus.held!==bonusExpected.held||bonus.used!==bonusExpected.used))};
   }
   auditAccounts() {
     const users=this.store.db.prepare("SELECT k FROM kv WHERE k LIKE 'billingAccount:%' ORDER BY k").all()
