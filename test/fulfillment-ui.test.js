@@ -8,7 +8,7 @@ const pattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 function fixture(values = {}) {
   const data = new Map(Object.entries(values));
   const replies = [];
-  const store = { get: key => data.get(key) };
+  const store = { get: key => data.get(key), set: (key, value) => data.set(key, value) };
   const button = (text, callback_data) => ({ text, callback_data });
   const ui = createFulfillmentUi({
     store, orderIdPattern: pattern,
