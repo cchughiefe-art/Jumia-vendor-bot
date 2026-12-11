@@ -3,7 +3,7 @@ export function registerBackgroundServices({
   supervisor, intervalMs, operations, telegramEnabled, wa,
   monitor, recoverWriteFeeds, configureTelegramProfile,
   deliverTelegramReplies, deliverTelegramNotices, discardLegacyOrderNotices,
-  scanShipmentWatches, scanSellerAlerts, deliverSellerNotifications,
+  scanShipmentWatches, scanSellerAlerts, deliverSellerNotifications, scanStockCatalog,
   automaticFulfillment, deliverAdminAlerts, scanStockWatches, sellerToolsTick,
   deliverOrderPhotos, checkReliability, scheduledBackup, prune
 }) {
@@ -25,6 +25,7 @@ export function registerBackgroundServices({
     service('automaticFulfilment', automaticFulfillment);
     service('automaticFulfilmentAdmin', deliverAdminAlerts);
     service('stockWatches', scanStockWatches);
+    supervisor.add('stockCatalogScan', 15000, scanStockCatalog, { timeoutMs: 900000 });
     service('sellerTools', sellerToolsTick);
   } else {
     service('jumia', () => monitor.scan());
