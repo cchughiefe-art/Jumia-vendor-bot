@@ -638,6 +638,10 @@ function harness(t, realLimiter = false) {
     context.fetch = async (url, options) => {
       if (String(url).endsWith('/getUpdates') && !delivered) {
         delivered = true;
+        // End this one-shot polling simulation after returning its fixture batch.
+        // Aborting here lets pollTelegram finish the batch and exit without a
+        // second mocked network request or a retry loop.
+        app.stop.abort();
         return Response.json({ ok: true, result: updates });
       }
       return actual(url, options);
