@@ -199,9 +199,12 @@ async function scanStockCatalog() {
 }
 
 
+const sellerToolsProxy = new Proxy({}, { get: (_target, property) => sellerTools[property] });
+const commandsProxy = new Proxy({}, { get: (_target, property) => commands[property] });
+
 const stockUpdateFlow = createStockUpdateFlow({
- store, telegramReply, startMenu, sellerTools, telegramOwner, stockOwner,
- randomUUID, readGlobalStock, api, stockLabel, commands, feedActivity,
+ store, telegramReply, startMenu, sellerTools: sellerToolsProxy, telegramOwner, stockOwner,
+ randomUUID, readGlobalStock, api, stockLabel, commands: commandsProxy, feedActivity,
  feedButtons, telegram, catalogPhoto, businessClient: c.businessClient
 });
 const handleStock = stockUpdateFlow.handleStock;
@@ -212,6 +215,10 @@ const orderIdPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 
 
 const fulfillmentSessions = new Map();
+
+const orderImageDelivery = createOrderImageDelivery({telegram,jumiaPhoto});
+const sendOrderImages = orderImageDelivery.sendOrderImages;
+
 
 const orderBrowser = createOrderBrowser({
   api, apiDate, orderIdPattern, orderButton, telegramReply, sendOrderImages,
@@ -230,18 +237,17 @@ const sendShippingLabel = createShippingLabelSender({
   offerLabel: (...args) => sellerTools.offerLabel(...args)
 });
 
-const rememberFulfillment = fulfillmentUi.rememberFulfillment;
-
 const fulfillmentUi = createFulfillmentUi({
   store, orderIdPattern, pendingOrders, telegramReply, orderButton
 });
+const rememberFulfillment = fulfillmentUi.rememberFulfillment;
 const resumeFulfillment = fulfillmentUi.resumeFulfillment;
 const showPackageSelection = fulfillmentUi.showPackageSelection;
 
 const handleFulfillment = createFulfillmentHandler({
   api, orderIdPattern, orderButton, showPendingOrder, showPackageSelection,
   fulfillmentItems, availableProviders, pendingUnpacked, fulfillmentSessions,
-  store, telegramReply, sendShippingLabel, sellerTools, rememberFulfillment,
+  store, telegramReply, sendShippingLabel, sellerTools: sellerToolsProxy, rememberFulfillment,
   randomUUID, delay
 });
 
@@ -265,12 +271,12 @@ const configureAccountAlerts = sellerAlertConfigurator.configureAccountAlerts;
 
 const sellerBackgroundWorkers = new TenantExecutor({concurrency:4,capacity:100});
 const sellerNotificationDelivery = createSellerNotificationDelivery({
-  store, wa, sellerTools, operations, failureCode
+  store, wa, sellerTools: sellerToolsProxy, operations, failureCode
 });
 const deliverSellerNotifications = sellerNotificationDelivery.deliverSellerNotifications;
 
 const sellerOrderDiscovery = createSellerOrderDiscovery({
-  store, sellerTools, telegramOwner, sellerBackgroundWorkers, sellerShopApi,
+  store, sellerTools: sellerToolsProxy, telegramOwner, sellerBackgroundWorkers, sellerShopApi,
   buildSellerOrderScanQueries, orderMightBelong, orderIdPattern, observeShipment,
   itemMoney, jumiaPhoto, ownerPhone: c.ownerPhone, telegramReply, operations,
   failureCode, deliverSellerNotifications
@@ -288,7 +294,7 @@ async function scanShipmentWatches() {
 }
 
 const sellerDashboardService = createSellerDashboard({
- store,telegramOwner,telegramReply,orderButton,sellerTools,configureAccountAlerts,  sellerOrderLinks,sellerOrderPages,sellerStockDrafts,fulfillmentSessions,handleFulfillment,  sellerShopApi,c,orderIdPattern,readGlobalStock,catalogPhoto,telegram,randomUUID,operations,  failureCode,orderQueuePages,verifiedOrder,shipmentStatuses,observeShipment,sendOrderImages,  pendingUnpacked,itemMoney,shipmentDetails
+ store,telegramOwner,telegramReply,orderButton,sellerTools:sellerToolsProxy,configureAccountAlerts,  sellerOrderLinks,sellerOrderPages,sellerStockDrafts,fulfillmentSessions,handleFulfillment,  sellerShopApi,c,orderIdPattern,readGlobalStock,catalogPhoto,telegram,randomUUID,operations,  failureCode,orderQueuePages,verifiedOrder,shipmentStatuses,observeShipment,sendOrderImages,  pendingUnpacked,itemMoney,shipmentDetails
 });
 const sellerDashboard = sellerDashboardService.sellerDashboard;
 
@@ -300,7 +306,7 @@ const telegramWorkers = new TenantExecutor({concurrency:4,capacity:200,sharedAct
 const telegramCallbackWorkers = new TenantExecutor({concurrency:8,capacity:200,sharedActive:telegramActiveTenants});
 const telegramQueueDepth = () => telegramWorkers.pending.length + telegramCallbackWorkers.pending.length;
 const processTelegramUpdate = createTelegramUpdateProcessor({
-  navigation, vendorProgress, sellerTools, store, navigationContext,
+  navigation, vendorProgress, sellerTools:sellerToolsProxy, store, navigationContext,
   processBody: incoming => processTelegramUpdateBody(incoming)
 });
 
@@ -316,8 +322,6 @@ const executeTelegramJob = telegramPolling.executeTelegramJob;
 const pollTelegram = telegramPolling.pollTelegram;
 
 
-const orderImageDelivery = createOrderImageDelivery({telegram,jumiaPhoto});
-const sendOrderImages = orderImageDelivery.sendOrderImages;
 
 
 let commands;
@@ -347,7 +351,7 @@ const bulkFulfillment=new BulkFulfillment({store,owner:telegramOwner,shops:user=
 const cancellationAlerts=new CancellationAlerts({store,getApi:sellerShopApi,observe:observeShipment,shops:()=>store.db.prepare("SELECT k FROM kv WHERE k LIKE 'sellerShop:%'").all().map(row=>store.get(row.k))});
 
 telegramUpdateRouter = createTelegramUpdateRouter({
- store,telegram,telegramReply,telegramOwner,vendorProgress,telegramPanels,homeButton,sellerTools,  bulkFulfillment,c,orderIdPattern,api,onboarding,sellerDashboard,fulfillmentSessions,  configureAccountAlerts,wa,orderAlertStatus,stockUpdateFlow,monitor,homeText,startMenu,  showNeedsAttention,showActivity,showFeedStatus,feedButtons,handleFulfillment,orderButton,  pendingOrders,showPendingOrder,resumeFulfillment,handleStock,commands,feedActivity,watchStock
+ store,telegram,telegramReply,telegramOwner,vendorProgress,telegramPanels,homeButton,sellerTools:sellerToolsProxy,  bulkFulfillment,c,orderIdPattern,api,onboarding,sellerDashboard,fulfillmentSessions,  configureAccountAlerts,wa,orderAlertStatus,stockUpdateFlow,monitor,homeText,startMenu,  showNeedsAttention,showActivity,showFeedStatus,feedButtons,handleFulfillment,orderButton,  pendingOrders,showPendingOrder,resumeFulfillment,handleStock,commands,feedActivity,watchStock
 });
 
 
