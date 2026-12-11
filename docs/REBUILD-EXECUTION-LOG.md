@@ -22,6 +22,7 @@
 - Added focused tests for cancellation normalization, status labels, tracking-number deduplication and shipment-history output.
 - Extracted issued-credit arithmetic into pure `src/billing/ledger.js`; `Billing.issued()` now reads/decrypts persisted rows and delegates the reconciliation calculation to the domain module. This preserves the existing ledger semantics while making standard and gifted-credit accounting independently testable.
 - Added ledger tests for charged/reserved/released credits, separate gifted-credit holds and counter mismatches.
+- Investigated the long-running CI test step: the health-server test left Node fetch keep-alive connections open, preventing the test runner from exiting. Updated teardown to close all server connections before awaiting server shutdown.
 
 ### Verification status
 - Repository changes are committed to the rebuild branch.
