@@ -1,10 +1,13 @@
 // Bounded concurrency across sellers, strict ordering within a seller.
 export class TenantExecutor {
-  constructor({ concurrency = 4, capacity = 200 } = {}) {
+  constructor({ concurrency = 4, capacity = 200, sharedActive = null } = {}) {
     this.concurrency = concurrency;
     this.capacity = capacity;
     this.pending = [];
     this.active = new Set();
+    // Optional shared tenant locks let separate priority pools preserve ordering
+    // for the same seller without blocking other sellers across either pool.
+    this.sharedActive = sharedActive || this.active;
     this.waiters = [];
   }
   submit(tenant, work) {
@@ -19,16 +22,18 @@ export class TenantExecutor {
   pump() {
     while (this.active.size < this.concurrency) {
       const index = this.pending.findIndex(
-        (job) => !this.active.has(job.tenant),
+        (job) => !this.sharedActive.has(job.tenant),
       );
       if (index < 0) break;
       const job = this.pending.splice(index, 1)[0];
       this.active.add(job.tenant);
+      this.sharedActive.add(job.tenant);
       Promise.resolve()
         .then(job.work)
         .then(job.resolve, job.reject)
         .finally(() => {
           this.active.delete(job.tenant);
+          this.sharedActive.delete(job.tenant);
           this.pump();
         });
     }
