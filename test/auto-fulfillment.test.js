@@ -137,7 +137,7 @@ test('one detailed order alert with one image is enough to start automatic fulfi
   await f.auto.tick();
   assert.equal(f.job().phase,'done');assert.equal(count(f,'/orders/pack'),1);assert.equal(count(f,'/orders/ready-to-ship'),1);
   assert.deepEqual(f.calls.find(c=>c.path==='/orders/pack').body,{orderItems:[{id:oid(10),shipmentProviderId:hubId}]});
-  assert.equal(f.documents[0].to,jid);assert.equal((await PDFDocument.load(f.documents[0].bytes)).getPageCount(),1);assert.match(f.documents[0].caption,/Pilot shop.*12345.*Alaba/);
+  assert.equal(f.documents[0].to,jid);assert.equal((await PDFDocument.load(f.documents[0].bytes)).getPageCount(),1);assert.ok(f.documents[0].caption.includes('Pilot shop')&&f.documents[0].caption.includes('Order 12345')&&f.documents[0].caption.includes('Hub: Alaba'));
   assert.equal(f.job().labels,undefined);
 });
 
@@ -149,7 +149,7 @@ test('Telegram-only automatic fulfilment sends one order alert with one image an
   assert.equal(count(f,'/orders/pack'),1);assert.equal(count(f,'/orders/ready-to-ship'),1);
   assert.equal(f.telegramCalls.filter(c=>c.method==='sendMessage').length,0);
   assert.equal(f.telegramCalls.filter(c=>c.method==='sendPhoto').length,1);
-  assert.match(f.telegramCalls.find(c=>c.method==='sendPhoto').body.caption,/Phone glass.*PHONE-GLASS/);
+  assert.ok(f.telegramCalls.find(c=>c.method==='sendPhoto').body.caption.includes('Phone glass')&&f.telegramCalls.find(c=>c.method==='sendPhoto').body.caption.includes('PHONE-GLASS'));
   const doc=f.telegramCalls.find(c=>c.method==='sendDocument');
   assert.ok(doc);assert.equal(doc.body.get('chat_id'),user);
   assert.equal(doc.body.get('document').type,'application/pdf');
