@@ -45,11 +45,16 @@ export class BillingUI {
     if(user!==this.t.owner)throw Error('Only the bot owner can open billing administration.');
     const s=this.t.store.get('billingSettings')||{},reviews=this.b.invoices(user,true);
     const paid=this.t.store.db.prepare("SELECT body FROM billing_invoices WHERE state='paid'").all().reduce((n,r)=>n+JSON.parse(this.t.store.unseal(r.body)).amount,0);
+    const accounts=this.b.auditAccounts(),metered=accounts.filter(a=>a.mode==='credits');
+    const totals=metered.reduce((sum,a)=>({available:sum.available+a.balance.available,held:sum.held+a.balance.held,used:sum.used+a.balance.used}),{available:0,held:0,used:0});
+    const mismatches=accounts.filter(a=>a.mismatch).length;
     return this.t.reply(chat,'Billing administration\nFree trial: '+freeTrialOrders+' order alerts per new vendor\nNGN 20 per order · NGN 500 for 30 orders · NGN 1,000 for 60 orders\nAutomatic checkout: off\nNew-seller credits billing: '+(s.enabled?'enabled':'not enabled')+
       '\nExisting free accounts stay free.\n\n'+(s.number?'Receiving account\n'+s.bank+'\n'+s.number+'\n'+s.name:'Receiving bank details are not configured. New charges cannot be enabled yet.')+
+      '\n\nVendor credit accounts: '+metered.length+'\nAvailable credits: '+totals.available+' · Reserved: '+totals.held+' · Used: '+totals.used+
+      '\nLedger count discrepancies: '+mismatches+'\nPlatform owner: free access, excluded from vendor credit charges.'+
       '\n\nConfirmed payments: NGN '+paid+'\nPayments awaiting review: '+this.t.store.db.prepare("SELECT COUNT(*) n FROM billing_invoices WHERE state='review'").get().n+
       '\nConfirm actual money received before approving. One bank reference can credit only one invoice.',[
-      row('Invite a free pilot vendor','billingFreePilotInvite'),row('Manage free pilot access','billingFreePilots:0'),row('Give extra free credits','billingGifts:0'),row('Set receiving bank details','billingBank'),
+      row('Audit & repair order-credit counts','billingAudit'),row('Invite a free pilot vendor','billingFreePilotInvite'),row('Manage free pilot access','billingFreePilots:0'),row('Give extra free credits','billingGifts:0'),row('Set receiving bank details','billingBank'),
       ...(!s.enabled&&s.number?[this.t.choice(user,'billingEnable',{},'Review enabling new-seller billing')]:[]),
       ...reviews.map(i=>this.t.choice(user,'billingReview',i.id,'Review NGN '+i.amount+' · '+i.id.slice(0,8))),row('Confirmed payment receipts','billingReceipts:0'),row('Refresh','billingAdmin'),home]);
   }
@@ -126,6 +131,15 @@ export class BillingUI {
     else if(op==='billingUsage')await this.usage(user,chat,/^\d{1,5}$/.test(key||'')?Number(key):0);
     else if(op==='billingHistory'||op==='billingReceipts')await this.history(user,chat,/^\d{1,5}$/.test(key||'')?Number(key):0,op==='billingReceipts');
     else if(op==='billingAdmin')await this.admin(user,chat);
+    else if(op==='billingAudit'){
+      if(user!==this.t.owner)throw Error('Only the bot owner can audit vendor order credits.');
+      const repaired=this.b.reconcileAll(user),remaining=this.b.auditAccounts().filter(a=>a.mismatch);
+      await reply('Order-credit ledger audit complete.\nAccounts repaired: '+repaired.filter(a=>a.repaired).length+
+        '\nAccounts already correct: '+(this.b.auditAccounts().length-repaired.length)+
+        '\nAccounts needing manual review: '+remaining.length+
+        (repaired.some(a=>a.error)?'\nSome balances were left unchanged because their ledger did not support a safe repair.':'')+
+        '\n\nNo payments or order records were deleted.',[row('Refresh billing administration','billingAdmin'),home]);
+    }
     else if(op==='billingGifts')await this.gifts(user,chat,/^\d{1,5}$/.test(key||'')?Number(key):0);
     else if(op==='billingFreePilotInvite'){
       if(user!==this.t.owner)throw Error('Only the bot owner can invite free pilot vendors.');
