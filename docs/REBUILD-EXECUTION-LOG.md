@@ -149,3 +149,11 @@
 - Added the new service and test to the syntax-check script.
 - GitHub Actions was queued for the current commit at the time of this update. This extraction is not yet CI-verified. Production `main`, the live database, and the WhatsApp session remain untouched.
 
+## Telegram stock update workflow extraction
+
+- Moved the interactive stock update conversation into `src/catalog/stock-update-flow.js`.
+- The extracted service owns its session state, stock buttons, search, QC-approved variant selection, global-stock readback, quantity validation, staged confirmation, stale-stock recheck, command confirmation, feed activity recording, and cancellation/back navigation.
+- Kept the existing stock watch and automatic catalogue scanner services separate. The Telegram router now asks the stock-flow service whether a session is active and clears it when the user returns to the dashboard.
+- Added focused tests for session creation, stale callback rejection, cancellation, and dependency validation.
+- Added module and test syntax checks. GitHub Actions is still queued for the latest branch head, so this extraction is not yet CI-verified. Production `main`, the live database, and the WhatsApp session remain untouched.
+
