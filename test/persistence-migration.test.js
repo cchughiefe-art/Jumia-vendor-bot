@@ -48,7 +48,7 @@ test('version-one database migration preserves encrypted vendor data, credits an
 
   store = new Store(dataDir, encodedKey);
   assert.deepEqual(store.get('billingAccount:200'), account);
-  assert.deepEqual(store.db.prepare('SELECT available,held,used FROM billing_credits WHERE user=?').get('200'), {
+  assert.deepEqual({ ...store.db.prepare('SELECT available,held,used FROM billing_credits WHERE user=?').get('200') }, {
     available: 22, held: 1, used: 0
   });
   assert.equal(store.decodeNotice(store.nextNotice()).text, 'New order notice');
