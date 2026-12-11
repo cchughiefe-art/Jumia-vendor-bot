@@ -10,7 +10,6 @@ export function createStockWatchService({
 
   let nextScan = 0;
   let scanning = false;
-  let catalogScanning = false;
 
   async function watch(chat, sku, threshold) {
     const watches = store.get('stockWatches') || [];
