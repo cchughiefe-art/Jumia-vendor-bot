@@ -11,6 +11,7 @@ import { createDashboardRefreshScheduler } from './telegram/dashboard-refresh.js
 import { readGlobalStock, stockLabel } from './catalog/stock.js';
 import { createStockWatchService } from './catalog/stock-watches.js';
 import { fulfillmentItems, availableProviders, pendingUnpacked } from './orders/fulfillment-selection.js';
+import { createShippingLabelSender } from './telegram/shipping-label.js';
 import { jumiaPhoto, catalogPhoto, itemMoney } from './catalog/presentation.js';
 import { createWhatsAppOrderAlert } from './notifications/whatsapp-order-alert.js';
 import { createTelegramUpdateProcessor } from './telegram/update-context.js';
@@ -401,18 +402,11 @@ function orderButton(text, data) {
   return [{ text: Array.from(text).slice(0, 70).join(''), callback_data: data }];
 }
 
-async function sendShippingLabel(chat, label, shopId) {
-  if (typeof label.label !== 'string' || label.label.length > 25000000) throw new Error('Invalid shipping label size');
-  const pdf = Buffer.from(label.label, 'base64');
-  if (pdf.subarray(0, 5).toString() !== '%PDF-') throw new Error('Jumia did not return a PDF label');
-  const name = String(label.trackingNumber || 'jumia').replace(/[^a-z0-9_-]/gi, '').slice(0, 80);
-  const body = new FormData();
-  body.set('chat_id', String(chat));
-  body.set('document', new Blob([pdf], { type: 'application/pdf' }), name + '-shipping-label.pdf');
-  await telegram('sendDocument', body);
-  sellerTools.record(String(chat), undefined, 'Shipping label downloaded', label.trackingNumber);
-  await sellerTools.offerLabel(chat, label, shopId);
-}
+const sendShippingLabel = createShippingLabelSender({
+  telegram,
+  record: (...args) => sellerTools.record(...args),
+  offerLabel: (...args) => sellerTools.offerLabel(...args)
+});
 
 function rememberFulfillment(id) {
   const previous = store.get('telegramFulfillmentOrders') || [];
