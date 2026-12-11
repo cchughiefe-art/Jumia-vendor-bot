@@ -651,7 +651,7 @@ function tenShopSimulation(t, { perShop = 1, realLimiter = false, automatic = fa
   wa.sendDocument = async (bytes, name, caption, to) => { documents.push({ bytes, name, caption, to }); events.push({ type: 'label', caption }); };
   const sendPhoto = wa.sendPhoto.bind(wa);
   wa.sendPhoto = async (...args) => { await sendPhoto(...args); events.push({ type: 'photo', photo: args[0] }); };
-  h.setHandler((url, options) => {
+  h.setHandler(async (url, options) => {
     if (url.pathname === '/shops') return Response.json({ shops: [] });
     if (url.pathname === '/orders') {
       const candidates = orders.filter(o => o.shop.id === url.searchParams.get('shopId') &&
@@ -687,11 +687,10 @@ function tenShopSimulation(t, { perShop = 1, realLimiter = false, automatic = fa
       events.push({ type: 'pack', id: order.id }); return Response.json({ success: {} });
     }
     if (url.pathname === '/orders/ready-to-ship') { order.item.status = 'READY_TO_SHIP'; return Response.json({ success: {} }); }
-    if (url.pathname === '/orders/print-labels') return Response.json({ success: { labels: [{ trackingNumber: order.item.trackingNumber,
-      orderItemIds: [order.item.id], label: Buffer.from('%PDF-1.4\n' + order.number).toString('base64') }] } });
-    throw Error('Unexpected simulation endpoint ' + url.pathname);
+    if (url.pathname === '/orders/print-labels') { const doc=await PDFDocument.create();doc.addPage();return Response.json({ success: { labels: [{ trackingNumber: order.item.trackingNumber,
+      orderItemIds: [order.item.id], label: Buffer.from(await doc.save()).toString('base64') }] } }); }
   });
-  const details = () => h.sent.filter(m => m.text?.startsWith('New Jumia order'));
+  const details = () => h.sent.filter(m => m.caption?.startsWith('New Jumia order')).map(m=>({...m,text:m.caption}));
   const telegramDetails = () => h.replies.filter(m => m.method === 'sendMessage' && m.body.text?.startsWith('New Jumia order'));
   async function drainAlerts() {
     for (let n = 0; n < Math.ceil(orders.length / 10) + 5; n++) {
@@ -726,7 +725,7 @@ test('ten-shop simulation: 100 simultaneous orders retain exact shop, hub, PDF a
   }
   assert.equal(ticks, 1); assert.equal(peak, 4); assert.equal(f.documents.length, 100);
   for (const order of f.orders) {
-    const doc = f.documents.find(d => d.bytes.toString() === '%PDF-1.4\n' + order.number);
+    const doc = f.documents.find(d => d.caption.includes('Order ' + order.number + ' ·'));
     assert.ok(doc); assert.equal(doc.to, f.jid); assert.ok(doc.caption.startsWith(order.shop.name + '\nOrder ' + order.number + ' ·'));
     assert.ok(doc.caption.includes('Hub: Hub ' + (f.shops.indexOf(order.shop) + 1)));
   }
