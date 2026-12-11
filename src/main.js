@@ -209,8 +209,17 @@ async function scanStockCatalog() {
 }
 
 
-const sellerToolsProxy = new Proxy({}, { get: (_target, property) => sellerTools[property] });
-const commandsProxy = new Proxy({}, { get: (_target, property) => commands[property] });
+function lazyBoundProxy(getTarget) {
+  return new Proxy({}, {
+    get: (_target, property) => {
+      const target = getTarget();
+      const value = target[property];
+      return typeof value === 'function' ? value.bind(target) : value;
+    }
+  });
+}
+const sellerToolsProxy = lazyBoundProxy(() => sellerTools);
+const commandsProxy = lazyBoundProxy(() => commands);
 
 const stockUpdateFlow = createStockUpdateFlow({
  store, telegramReply, startMenu, sellerTools: sellerToolsProxy, telegramOwner, stockOwner,
@@ -268,7 +277,7 @@ const sellerOrderLinks = new Map();
 const sellerOrderPages = new Map();
 const sellerStockDrafts = new Map();
 
-const waProxy = new Proxy({}, { get: (_target, property) => wa[property] });
+const waProxy = lazyBoundProxy(() => wa);
 const sellerAlertConfigurator = createSellerAlertConfigurator({
   store, wa: waProxy, vendorProgress, telegramReply, owner: telegramOwner, ownerPhone: c.ownerPhone,
   sellerMembership: user => store.get('sellerMembership:' + user) || []
