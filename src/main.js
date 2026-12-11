@@ -292,7 +292,7 @@ async function handleStock(message, action) {
     if (stockFlow.step !== 'variant' || !/^\d+$/.test(choice)) return reply('That step is no longer active. Use the latest prompt.');
     const variant = stockFlow.matches[Number(choice)];
     if (!variant) return;
-    const currentStock = await readGlobalStock(variant).catch(() => undefined);
+    const currentStock = await readGlobalStock(variant, api).catch(() => undefined);
     const currentLabel = stockLabel(currentStock);
     Object.assign(stockFlow, { variant, currentStock, currentLabel, step: 'quantity' });
     if (variant.photo) {
