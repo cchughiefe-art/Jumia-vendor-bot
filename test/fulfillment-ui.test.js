@@ -67,8 +67,6 @@ test('remember fulfillment keeps newest unique orders and caps history at 50', (
     'aaaaaaaa-aaaa-4aaa-8aaa-' + String(index).padStart(12, '0'));
   const { ui } = fixture({ telegramFulfillmentOrders: initial });
   ui.rememberFulfillment(valid);
-  const { ui: freshUi } = fixture({ telegramFulfillmentOrders: initial });
-  freshUi.rememberFulfillment(valid);
   const data = new Map([['telegramFulfillmentOrders', initial]]);
   const calls = [];
   const service = createFulfillmentUi({
