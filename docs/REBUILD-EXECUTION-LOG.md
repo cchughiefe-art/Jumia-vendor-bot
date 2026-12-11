@@ -42,6 +42,10 @@
 - Extracted fulfillment item filtering, cross-item shipment-provider intersection and pending-unpacked selection into `src/orders/fulfillment-selection.js`, with tests for shop scoping and provider consistency.
 - Updated the composition root to inject the Jumia API into all global-stock reads. The previous extracted helper required the API adapter but several call sites omitted it, which caused stock reads to fail and be silently deferred; all affected call sites now pass the correct shop-scoped or platform API.
 
+- Extracted Telegram shipping-label PDF validation, document delivery, audit recording and seller follow-up into `src/telegram/shipping-label.js`; added tests for valid delivery, malformed/oversized payloads and transport failure ordering.
+- Removed the shipping-label transport implementation from `src/main.js`; the composition root now supplies Telegram and seller-tools dependencies explicitly.
+- Added syntax checks for the new stock-watch, fulfillment-selection and shipping-label modules.
+
 ### Verification status
 - Repository changes are committed to the rebuild branch.
 - A GitHub Actions run has not yet been returned for the current branch head. Do not treat this milestone as CI-verified or production-ready.
