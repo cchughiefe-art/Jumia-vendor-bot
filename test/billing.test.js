@@ -254,8 +254,8 @@ test('owner reconciliation repairs corrupted available, held and used counts fro
   const account=f.b.account(user);
   f.store.set('billingAccount:'+user,{...account,bonus:{available:99,held:2,used:0}});
   assert.equal(f.b.auditAccounts().find(a=>a.user===user).mismatch,true);
-  assert.throws(()=>f.b.reconcile(other),/Only the bot owner/);
-  const repaired=f.b.reconcile(user);
+  assert.throws(()=>f.b.reconcile(other,user),/Only the bot owner/);
+  const repaired=f.b.reconcile(owner,user);
   assert.equal(repaired.repaired,true);
   assert.deepEqual({...f.b.balance(user)},{available:29,held:0,used:26});
   assert.deepEqual(f.b.account(user).bonus,{available:0,held:0,used:5});
