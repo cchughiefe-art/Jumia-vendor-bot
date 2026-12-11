@@ -27,6 +27,7 @@ import { createTelegramPollingService } from './telegram/polling.js';
 import { createTelegramUpdateRouter } from './telegram/update-router.js';
 import { createOrderImageDelivery } from './telegram/order-images.js';
 import { createWriteFeedRecovery } from './orders/write-feed-recovery.js';
+import { createReliabilityCheck } from './app/reliability-check.js';
 import { buildSellerOrderScanQueries } from './orders/order-scan-queries.js';
 import { createOrderBrowser } from './orders/order-browser.js';
 import { createFulfillmentUi } from './orders/fulfillment-ui.js';
@@ -453,12 +454,9 @@ async function scheduledBackup() {
 const healthSnapshot=()=>serviceHealth({store,operations,supervisor,wa,monitor,telegramEnabled,initialized,stopped,pollSeconds:c.pollSeconds,backupInterval,started:processStarted});
 const ownerIncidents=new OwnerIncidents(store,{sendTelegram:text=>telegram('sendMessage',{chat_id:telegramOwner,text}),sendWhatsApp:text=>wa.send(text,c.ownerPhone+'@s.whatsapp.net')});
 operations.health=healthSnapshot;
-async function checkReliability(){
-  try{const storage=JSON.parse(await readFile(resolve('.updates/storage-health.json'),'utf8'));if(Date.now()-storage.at<3600000)store.set('operations:storage',storage);}catch{/* No updater storage sample yet. */}
-  const issues=healthSnapshot().issues;
-  try{const event=JSON.parse(await readFile(resolve('.updates/watchdog-event.json'),'utf8'));if(Date.now()-event.at<300000)issues.push({code:'WORKER_STALL_RESTART',count:1});}catch{}
-  await ownerIncidents.tick(issues);
-}
+const reliabilityCheck = createReliabilityCheck({readFile,resolve,store,healthSnapshot,ownerIncidents});
+const checkReliability = reliabilityCheck.checkReliability;
+
 const server = startHealthServer({
   operations, token: process.env.OPERATIONS_TOKEN,
   status: () => ({...healthSnapshot(),whatsapp:wa.online,lastOrderCheck:monitor.health.lastSuccess}),
