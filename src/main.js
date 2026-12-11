@@ -7,6 +7,9 @@ import { CancellationAlerts } from './cancellations.js';
 import { TelegramPanels } from './telegram-panels.js';
 import { createTelegramClient } from './telegram/client.js';
 import { publishTelegramProfile } from './telegram/profile.js';
+import { createDashboardRefreshScheduler } from './telegram/dashboard-refresh.js';
+import { readGlobalStock, stockLabel, stockWatchTransition } from './catalog/stock.js';
+import { networkFailureCode } from './shared/errors.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { Navigation } from './navigation.js';
 import { orderMightBelong, verifiedOrder, orderQueuePages } from './orders.js';
@@ -28,12 +31,6 @@ import { Monitor } from './monitor.js';
 import { Commands } from './commands.js';
 import { WhatsApp } from './whatsapp.js';
 import { importLegacyVendors } from './legacy-import.js';
-
-function networkFailureCode(error) {
-  if (Number.isInteger(error?.status) && error.status >= 100 && error.status <= 599) return 'HTTP_' + error.status;
-  const code = error?.cause?.code || error?.code || error?.name || 'UnknownError';
-  return /^[A-Za-z0-9_]+$/.test(code) ? code : 'UnknownError';
-}
 
 let importedOwnerCredential;
 let legacyImportError;
@@ -85,23 +82,15 @@ async function configureTelegramProfile() {
 }
 
 let deliveringReplies = false;
-const telegramDashboardTimers = new Map();
-function scheduleTelegramDashboard(chat) {
-  if (typeof setTimeout !== 'function' || typeof clearTimeout !== 'function') return;
-  chat = String(chat);
-  const previous = telegramDashboardTimers.get(chat);
-  if (previous) clearTimeout(previous);
-  const timer = setTimeout(() => {
-    telegramDashboardTimers.delete(chat);
-    if (stopped || telegramStop.signal.aborted) return;
-    telegramReply(chat, homeText, startMenu).catch(error => {
-      operations.fail('telegramDelivery', error);
-      console.error('Telegram dashboard refresh failed', failureCode(error));
-    });
-  }, 30000);
-  timer.unref?.();
-  telegramDashboardTimers.set(chat, timer);
-}
+const dashboardRefresh = createDashboardRefreshScheduler({
+  delayMs: 30000,
+  isStopped: () => stopped || telegramStop.signal.aborted,
+  onRefresh: chat => telegramReply(chat, homeText, startMenu).catch(error => {
+    operations.fail('telegramDelivery', error);
+    console.error('Telegram dashboard refresh failed', failureCode(error));
+  })
+});
+function scheduleTelegramDashboard(chat) { dashboardRefresh.schedule(chat); }
 const navigation = new Navigation();
 const navigationContext = new AsyncLocalStorage();
 const telegramPanels=new TelegramPanels({access:user=>createHash('sha256').update(JSON.stringify([
@@ -225,13 +214,6 @@ function stockButtons(choices) {
   return buttons;
 }
 
-async function readGlobalStock(variant, stockApi = api) {
-  for await (const page of stockApi.pages('/catalog/stock', { productSids: [variant.id], size: 10 }, 'products')) {
-    const stock = page.find(item => item.sellerSku === variant.sku && item.id === variant.id);
-    if (Number.isInteger(stock?.globalStock) && stock.globalStock >= 0) return stock.globalStock;
-  }
-}
-
 async function watchStock(chat, sku, threshold) {
   const watches = store.get('stockWatches') || [];
   const rest = watches.filter(entry => entry.sku !== sku);
@@ -256,18 +238,15 @@ async function scanStockWatches() {
     try {
       const actual = await readGlobalStock(watch);
       if (actual === undefined) continue;
-      const low = actual <= watch.threshold;
-      if (low === Boolean(watch.alerted)) continue;
+      const transition = stockWatchTransition(watch, actual);
+      if (!transition.changed) continue;
+      const low = transition.low;
       if (low) await telegramReply(telegramOwner, 'Low stock · ' + watch.sku + '\nGlobal stock: ' + actual + ' units.', startMenu);
       const current = store.get('stockWatches') || [];
       store.set('stockWatches', current.map(entry => entry.sku === watch.sku &&
         entry.id === watch.id && entry.threshold === watch.threshold ? { ...entry, alerted: low } : entry));
     } catch { console.error('Stock watch check deferred'); }
   }
-}
-
-function stockLabel(value) {
-  return value === undefined ? 'Global stock: unavailable' : 'Global stock: ' + value + ' units';
 }
 
 async function handleStock(message, action) {
@@ -1984,7 +1963,7 @@ const server = startHealthServer({
 });
 async function shutdown(code = 0) {
   if (stopped) return;
-  stopped = true; c.closing=true; telegramStop.abort(); clearInterval(heartbeat); clearTimeout(timer); wa.stop(); server.close();
+  stopped = true; c.closing=true; telegramStop.abort(); dashboardRefresh.close(); clearInterval(heartbeat); clearTimeout(timer); wa.stop(); server.close();
   await telegramTask; await supervisor.stop(); await running.catch(() => {}); if (backupTask) await backupTask; await wa.serial.catch(() => {});
   store.release(); store.close(); process.exit(code);
 }
