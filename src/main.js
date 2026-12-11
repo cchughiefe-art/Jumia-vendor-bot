@@ -16,6 +16,7 @@ import { createShippingLabelSender } from './telegram/shipping-label.js';
 import { jumiaPhoto, catalogPhoto, itemMoney } from './catalog/presentation.js';
 import { createWhatsAppOrderAlert } from './notifications/whatsapp-order-alert.js';
 import { createSellerAlertConfigurator } from './notifications/seller-alert-configuration.js';
+import { createOrderAlertStatus } from './notifications/order-alert-status.js';
 import { createTelegramUpdateProcessor } from './telegram/update-context.js';
 import { createFeedActivity } from './telegram/feed-activity.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -840,25 +841,11 @@ async function deliverSellerNotifications() {
   } finally {sendingSellerNotices=false;}
 }
 
-async function orderAlertStatus(user, chat) {
-  const shops = (await sellerTools.shops(user)).filter(shop => shop.owner === user);
-  const release = (process.env.APP_RELEASE_SHA || 'local').slice(0, 12);
-  const time = value => value ? new Date(value).toLocaleString('en-GB', { timeZone: 'Africa/Lagos' }) + ' WAT' : 'Not yet';
-  const sections = shops.map(shop => {
-    const scan = store.get('sellerOrderScan:' + shop.id) || {};
-    const destination = store.get('sellerAlert:account:' + user)?.jid || store.get('sellerAlert:' + shop.id)?.jid ||
-      (shop.legacy && !store.get('legacyAlertsDisabled') ? c.ownerPhone : undefined);
-    const counts = store.db.prepare("SELECT state,COUNT(*) count FROM notifications WHERE tenant=? GROUP BY state").all(shop.id);
-    const count = state => counts.find(row => row.state === state)?.count || 0;
-    return shop.name + '\nLast scan: ' + time(scan.attemptedAt) + '\nLast successful scan: ' + time(scan.lastSuccess) +
-      '\nRows checked: ' + (scan.checked ?? 0) + '\nQueued by last scan: Telegram ' + (scan.telegramQueued ?? 0) + ', WhatsApp ' + (scan.whatsappQueued ?? 0) +
-      '\nScan result: ' + (scan.failures ? scan.failures + ' failure(s), ' + scan.code : scan.attemptedAt ? 'Completed' : 'Not run') +
-      '\nWhatsApp destination: ' + (destination ? 'Linked' : 'Not linked') + '\nWhatsApp queue: ' + count('pending') + ' waiting, ' + count('dead') + ' need attention';
-  });
-  const replies = store.db.prepare("SELECT COUNT(*) count FROM telegram_replies WHERE tenant=? AND state='pending'").get(user).count;
-  return telegramReply(chat, 'Order alert status · ' + release + '\nWhatsApp: ' + (wa.online ? 'Connected' : 'Offline') +
-    '\nTelegram messages waiting: ' + replies + '\n\n' + (sections.join('\n\n') || 'No owned shops connected.'), [homeButton]);
-}
+const orderAlertStatus = createOrderAlertStatus({
+  store, getShops: user => sellerTools.shops(user), release: process.env.APP_RELEASE_SHA || 'local',
+  whatsappOnline: () => wa.online, ownerPhone: c.ownerPhone,
+  legacyAlertsDisabled: () => Boolean(store.get('legacyAlertsDisabled')), reply: telegramReply
+});
 
 async function scanShipmentWatches() {
   return cancellationAlerts.scan();
