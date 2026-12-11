@@ -70,12 +70,17 @@ test('never returns a partial sheet after a later-page failure or access revocat
   let calls = 0;
   await assert.rejects(readyLabelSheet(fixture(label).api, shop, { authorize: async () => { if (++calls > 2) throw Error('Access revoked'); } }), /Access revoked/);
 });
-test('two-up layout preserves rotated source pages, uses overflow A4 sheets, and rejects multipage packages', async () => {
+test('selectable one-to-four label layouts preserve rotations, overflow sheets and package validation', async () => {
   const labels = await Promise.all([0, 90, 180, 270].map(rotation => pdf(rotation)));
-  for (const count of [1, 2, 3, 4, 5, 80]) {
-    const out = await arrangeLabels(Array.from({ length: count }, (_, i) => labels[i % 4]), '2');
-    const doc = await PDFDocument.load(out); assert.equal(doc.getPageCount(), Math.ceil(count / 2));
+  for (const perPage of [1, 2, 3, 4]) {
+    for (const count of [1, 2, 3, 4, 5, 8]) {
+      const out = await arrangeLabels(Array.from({ length: count }, (_, i) => labels[i % 4]), String(perPage));
+      const doc = await PDFDocument.load(out);
+      assert.equal(doc.getPageCount(), Math.ceil(count / perPage), perPage + ' labels per page for ' + count + ' labels');
+    }
   }
+  await assert.rejects(arrangeLabels([labels[0]], '0'), /one and four/);
+  await assert.rejects(arrangeLabels([labels[0]], '5'), /one and four/);
   await assert.rejects(arrangeLabels([await pdf(0, 2)], '2'), /exactly one/);
   await assert.rejects(arrangeLabels(Array(81).fill(labels[0]), '2'), /eighty/);
 });
