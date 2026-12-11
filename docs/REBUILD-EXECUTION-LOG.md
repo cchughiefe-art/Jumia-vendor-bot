@@ -165,3 +165,11 @@
 - Added tests for the empty-shop state and rejection of an unavailable shop.
 - Added module and test syntax checks. CI remains pending for the latest branch head; this extraction is not yet verified by the full suite. Production `main`, the live database, and the WhatsApp session remain untouched.
 
+## Notification outbox delivery extraction
+
+- Moved Telegram feed notices, WhatsApp order-photo queue handling, legacy notice cleanup, and durable WhatsApp order-notice delivery into `src/notifications/outbox-delivery.js`.
+- Preserved feed readback and activity recording, Telegram delivery/acknowledgement ordering, legacy photo suppression when Telegram is enabled, shop/destination ownership checks, photo retry limits, WhatsApp retry backoff, and durable outbox acknowledgement only after successful delivery.
+- Moved creation of the existing `whatsapp_order_retry` table into the outbox service initialization. The schema and existing rows are unchanged.
+- Added an empty-queue integration test and syntax checks for the service and test.
+- CI remains queued for the latest branch head; full-suite verification is still outstanding. Production `main`, the live database, and the WhatsApp session remain untouched.
+
