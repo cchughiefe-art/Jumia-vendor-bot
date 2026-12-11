@@ -1,11 +1,12 @@
 export function createTelegramReplyDelivery(dependencies) {
   const {
     store, telegram, telegramReplyWorkers, telegramPanels, operations,
-    failureCode, sellerTools, scheduleTelegramDashboard
+    failureCode, getSellerTools, scheduleTelegramDashboard
   } = dependencies;
   let deliveringReplies = false;
 
   return async function deliverTelegramReplies() {
+    const sellerTools = getSellerTools();
   if (deliveringReplies) return;
   deliveringReplies = true;
   try {
