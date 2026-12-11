@@ -16,6 +16,8 @@
 - Extracted Telegram HTTP transport, error normalization and 429 backoff into `src/telegram/client.js` with focused transport tests.
 - Extracted recurring job registration into `src/app/background-services.js`, preserving Telegram and legacy polling modes, WhatsApp-offline guards and per-service health reporting.
 - Extracted Telegram profile publication and readback verification into `src/telegram/profile.js`.
+- Extracted the AES-256-GCM persistence codec into `src/persistence/data-crypto.js`; the SQLite store now delegates value encryption/decryption to this module without changing the database schema or ciphertext format.
+- Added codec tests for UTF-8 round trips, tamper detection, wrong keys and truncated ciphertext, and included the module in syntax checks.
 
 ### Verification status
 - Repository changes are committed to the rebuild branch.
