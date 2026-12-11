@@ -21,3 +21,11 @@ test('readInteger applies defaults and enforces integer bounds', () => {
     assert.throws(() => readInteger({ POLL_SECONDS: value }, 'POLL_SECONDS', 30, 15, 3600), /POLL_SECONDS/);
   }
 });
+
+test('readInteger validates the operations server port', () => {
+  assert.equal(readInteger({}, 'PORT', 3000, 1, 65535), 3000);
+  assert.equal(readInteger({ PORT: '8080' }, 'PORT', 3000, 1, 65535), 8080);
+  for (const value of ['0', '65536', '3.5', 'invalid']) {
+    assert.throws(() => readInteger({ PORT: value }, 'PORT', 3000, 1, 65535), /PORT/);
+  }
+});
