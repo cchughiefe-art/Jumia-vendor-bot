@@ -48,13 +48,12 @@ export function createStockCatalogScanner({
           processed++;
           try {
             const actual = await readStock(variant, api);
-            if (Number.isInteger(actual) && actual >= 0) {
-              const key = 'stockCatalogItem:' + shop.id + ':' + variant.sku;
-              const previous = store.get(key) || { alerted: false };
-              const transition = stockWatchTransition({ alerted: previous.alerted, threshold: lowStockThreshold }, actual);
-              if (transition.changed && transition.low) await reply(shop.owner, 'Low stock · ' + variant.sku + '\nShop: ' + (shop.name || shop.id) + '\nGlobal stock: ' + actual + ' units. Threshold: ' + lowStockThreshold + '.');
-              store.set(key, { alerted: transition.low, stock: actual, checkedAt: now() });
-            }
+            if (!Number.isInteger(actual) || actual < 0) throw new Error('Global stock is unavailable');
+            const key = 'stockCatalogItem:' + shop.id + ':' + variant.sku;
+            const previous = store.get(key) || { alerted: false };
+            const transition = stockWatchTransition({ alerted: previous.alerted, threshold: lowStockThreshold }, actual);
+            if (transition.changed && transition.low) await reply(shop.owner, 'Low stock · ' + variant.sku + '\nShop: ' + (shop.name || shop.id) + '\nGlobal stock: ' + actual + ' units. Threshold: ' + lowStockThreshold + '.');
+            store.set(key, { alerted: transition.low, stock: actual, checkedAt: now() });
             index++;
           } catch { log('Catalogue stock check deferred for ' + shop.id); break; }
         }
