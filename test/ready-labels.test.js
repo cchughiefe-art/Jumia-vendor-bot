@@ -29,12 +29,12 @@ function fixture(label, count = 4) {
   };
   return { api, writes, queries, rows };
 }
-test('collects all queue pages, deduplicates reconciliation and puts four labels on one A4', async () => {
+test('collects all queue pages, deduplicates reconciliation and puts selectable labels per A4 page', async () => {
   const f = fixture(await pdf()), result = await readyLabelSheet(f.api, shop);
-  assert.equal(result.orders, 4); assert.equal(result.labels, 4); assert.equal(result.pages, 1);
+  assert.equal(result.orders, 4); assert.equal(result.labels, 4); assert.equal(result.pages, 2);
   assert.equal(f.writes.length, 4); assert.equal(f.queries.length, 3);
   assert.ok(f.writes.every(call => call.path === '/orders/print-labels'));
-  const doc = await PDFDocument.load(result.pdf); assert.equal(doc.getPageCount(), 1);
+  const doc = await PDFDocument.load(result.pdf); assert.equal(doc.getPageCount(), 2);
   assert.deepEqual(doc.getPage(0).getSize(), { width: PageSizes.A4[0], height: PageSizes.A4[1] });
 });
 test('groups split packages once each and excludes shipped/cancelled items', async () => {
@@ -70,12 +70,17 @@ test('never returns a partial sheet after a later-page failure or access revocat
   let calls = 0;
   await assert.rejects(readyLabelSheet(fixture(label).api, shop, { authorize: async () => { if (++calls > 2) throw Error('Access revoked'); } }), /Access revoked/);
 });
-test('grid preserves rotated source pages, uses overflow A4 sheets, and rejects multipage packages', async () => {
+test('selectable one-to-four label layouts preserve rotations, overflow sheets and package validation', async () => {
   const labels = await Promise.all([0, 90, 180, 270].map(rotation => pdf(rotation)));
-  for (const count of [1, 4, 5, 80]) {
-    const out = await arrangeLabels(Array.from({ length: count }, (_, i) => labels[i % 4]), 'grid');
-    const doc = await PDFDocument.load(out); assert.equal(doc.getPageCount(), Math.ceil(count / 4));
+  for (const perPage of [1, 2, 3, 4]) {
+    for (const count of [1, 2, 3, 4, 5, 8]) {
+      const out = await arrangeLabels(Array.from({ length: count }, (_, i) => labels[i % 4]), String(perPage));
+      const doc = await PDFDocument.load(out);
+      assert.equal(doc.getPageCount(), Math.ceil(count / perPage), perPage + ' labels per page for ' + count + ' labels');
+    }
   }
-  await assert.rejects(arrangeLabels([await pdf(0, 2)], 'grid'), /exactly one/);
-  await assert.rejects(arrangeLabels(Array(81).fill(labels[0]), 'grid'), /eighty/);
+  await assert.rejects(arrangeLabels([labels[0]], '0'), /one and four/);
+  await assert.rejects(arrangeLabels([labels[0]], '5'), /one and four/);
+  await assert.rejects(arrangeLabels([await pdf(0, 2)], '2'), /exactly one/);
+  await assert.rejects(arrangeLabels(Array(81).fill(labels[0]), '2'), /eighty/);
 });
