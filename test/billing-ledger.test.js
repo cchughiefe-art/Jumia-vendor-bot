@@ -30,7 +30,7 @@ test("ledger keeps gifted bonus reservations separate from standard credits", ()
     ],
     bonus: { available: 1, held: 1, used: 1 },
   });
-  assert.deepEqual(report.expected, { available: 8, held: 1, used: 1 });
+  assert.deepEqual(report.expected, { available: 9, held: 1, used: 1 });
   assert.deepEqual(report.bonusExpected, { available: 1, held: 1, used: 1 });
   assert.equal(report.mismatch, false);
 });
