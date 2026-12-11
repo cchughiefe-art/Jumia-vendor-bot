@@ -40,6 +40,12 @@ async function pollTelegram() {
   } catch(error) {
     operations.fail('telegramWebhookCheck',error);
     console.error('Telegram webhook configuration check failed',failureCode(error),String(error?.message||'').slice(0,180));
+    // Telegram 401/404 responses are permanent for this configured endpoint/token.
+    // Do not continue into getMe/getUpdates and create an endless retry cycle.
+    if ([401,404].includes(Number(error?.status))) {
+      console.error('Telegram polling stopped: check TELEGRAM_BOT_TOKEN and the Bot API endpoint.');
+      return;
+    }
   }
   // Verify Telegram authentication/connectivity without logging the bot token.
   try {
@@ -47,6 +53,10 @@ async function pollTelegram() {
     console.log('Telegram API authenticated; bot username:',me?.username||'unknown','owner ID configured:',Boolean(telegramOwner));
   } catch(error) {
     console.error('Telegram API authentication/connectivity check failed:',failureCode(error),String(error?.message||'').slice(0,180));
+    if ([401,404].includes(Number(error?.status))) {
+      console.error('Telegram polling stopped: check TELEGRAM_BOT_TOKEN and the Bot API endpoint.');
+      return;
+    }
   }
   // Interrupted jobs are never blindly replayed: some may have written upstream.
   for(const row of store.db.prepare("SELECT * FROM telegram_jobs WHERE state IN ('pending','running') ORDER BY id").all()) {
@@ -95,6 +105,10 @@ async function pollTelegram() {
       } catch(error) {
         if(telegramStop.signal.aborted)break;
         operations.fail('telegram',error);
+        if ([401,404].includes(Number(error?.status))) {
+          console.error('Telegram polling stopped:',failureCode(error),String(error?.message||'').slice(0,180),'- check TELEGRAM_BOT_TOKEN and the Bot API endpoint.');
+          break;
+        }
         console.error('Telegram polling failed',failureCode(error),String(error?.message||'').slice(0,180),'- retrying in',Math.round(retryDelayMs/1000),'seconds');
         await delay(retryDelayMs,undefined,{signal:telegramStop.signal}).catch(()=>{});
         retryDelayMs = Math.min(60000, retryDelayMs * 2);
