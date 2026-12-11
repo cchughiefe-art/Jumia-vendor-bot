@@ -49,7 +49,7 @@ export async function readyLabelSheet(api, shopId, { authorize = async () => {},
   }
   await authorize();
   if (!packages.size) return { orders: 0, labels: 0, pages: 0 };
-  const pdf = await arrangeLabels([...packages.values()], 'grid');
+  const pdf = await arrangeLabels([...packages.values()], 'pair');
   if (pdf.length > 18_000_000) throw Error('The combined PDF is too large to send.');
-  return { pdf, orders: orderCount, labels: packages.size, pages: Math.ceil(packages.size / 4) };
+  return { pdf, orders: orderCount, labels: packages.size, pages: Math.ceil(packages.size / 2) };
 }
