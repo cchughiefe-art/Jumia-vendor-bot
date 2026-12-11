@@ -221,7 +221,7 @@ function stockButtons(choices) {
 const stockWatchService = createStockWatchService({
   store,
   api,
-  readStock: variant => readGlobalStock(variant),
+  readStock: variant => readGlobalStock(variant, api),
   reply: telegramReply,
   owner: telegramOwner,
   dashboard: startMenu
@@ -270,7 +270,7 @@ async function handleStock(message, action) {
     }
     if (choice === 'confirm' && stockFlow.step === 'confirm') {
       const { code, variant, currentStock, target } = stockFlow;
-      const fresh = await readGlobalStock(variant).catch(() => undefined);
+      const fresh = await readGlobalStock(variant, api).catch(() => undefined);
       if (fresh === undefined) return reply('Could not verify global stock. Tap Confirm to retry the lookup, or Cancel.',
         stockButtons([['Confirm', 'confirm'], ['Cancel', 'cancel']]));
       if (fresh === target) {
@@ -634,7 +634,7 @@ function feedButtons(id) {
 async function stockReadback(id) {
   const update = store.get('stockFeed:' + id);
   if (!update) return '';
-  const actual = await readGlobalStock(update.variant).catch(() => undefined);
+  const actual = await readGlobalStock(update.variant, api).catch(() => undefined);
   if (actual === undefined) return '\nJumia completed the feed. Global stock could not be read back yet.';
   return '\n' + stockLabel(actual) + ' · requested ' + update.target +
     (actual === update.target ? ' · verified' : ' · differs from requested quantity');
