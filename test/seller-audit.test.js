@@ -24,6 +24,7 @@ import { createOnboarding } from '../src/onboarding.js';
 import { VendorProgress } from '../src/vendor-progress.js';
 import { SellerTools } from '../src/seller-tools.js';
 import { importLegacyVendors } from '../src/legacy-import.js';
+import { PDFDocument } from 'pdf-lib';
 
 const shopA = '11111111-1111-1111-1111-111111111111';
 const shopB = '22222222-2222-2222-2222-222222222222';
@@ -57,7 +58,7 @@ test('new-order discovery delivers WhatsApp details and image before automatic e
     if(url.pathname==='/orders/print-labels')return Response.json({success:{labels:[{trackingNumber:tracking,orderItemIds:[itemId],label:pdf}]}});
     throw Error('Unexpected path '+url.pathname);
   });
-  await h.app.scanSellerAlerts();assert.ok(h.sent.some(m=>m.text?.includes('AUTO-1')));
+  await h.app.scanSellerAlerts();assert.ok(h.sent.some(m=>m.caption?.includes('AUTO-1')));
   await sellerTools.autoFulfillment.tick();assert.equal(h.calls.filter(c=>c.url.pathname==='/orders/pack').length,0);
   await h.app.deliverOrderPhotos();assert.ok(h.sent.some(m=>m.photo));
   await sellerTools.autoFulfillment.tick();assert.equal(status,'READY_TO_SHIP');assert.equal(document.length,1);assert.equal(document[0][3],jid);
