@@ -359,7 +359,7 @@ export class SellerTools {
         return text;
       }
       const name = 'jumia-ready-labels-' + shop.id + '-a4.pdf';
-      const summary = shop.name + '\n' + sheet.orders + ' orders · ' + sheet.labels + ' package labels · ' + sheet.pages + ' A4 page' + (sheet.pages === 1 ? '' : 's') + '\nUp to four labels per page. Print on A4 at 100% / Actual size.';
+      const summary = shop.name + '\n' + sheet.orders + ' orders · ' + sheet.labels + ' package labels · ' + sheet.pages + ' A4 page' + (sheet.pages === 1 ? '' : 's') + '\nTwo labels per A4 page. Print on A4 at 100% / Actual size.';
       if (channel === 'whatsapp') {
         if (destination() !== jid || !this.wa.online) throw Error('WhatsApp connection changed. Request the labels again.');
         await this.wa.sendDocument(sheet.pdf, name, summary, jid);
