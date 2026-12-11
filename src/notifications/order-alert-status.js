@@ -17,6 +17,6 @@ export function createOrderAlertStatus({
     });
     const replies = store.db.prepare("SELECT COUNT(*) count FROM telegram_replies WHERE tenant=? AND state='pending'").get(user).count;
     return reply(chat, 'Order alert status · ' + release.slice(0, 12) + '\nWhatsApp: ' + (whatsappOnline() ? 'Connected' : 'Offline') +
-      '\nTelegram messages waiting: ' + replies + '\n\n' + (sections.join('\n\n') || 'No owned shops connected.'), [{ text: '🏠 Dashboard', callback_data: 'home:menu' }]);
+      '\nTelegram messages waiting: ' + replies + '\n\n' + (sections.join('\n\n') || 'No owned shops connected.'), [[{ text: '🏠 Dashboard', callback_data: 'home:menu' }]]);
   };
 }
