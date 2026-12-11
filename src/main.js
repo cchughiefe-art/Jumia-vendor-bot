@@ -116,7 +116,7 @@ const telegramPanels=new TelegramPanels({access:user=>createHash('sha256').updat
 const telegramReplyWorkers=new TenantExecutor({concurrency:4,capacity:100});
 const deliverTelegramReplies = createTelegramReplyDelivery({
   store, telegram, telegramReplyWorkers, telegramPanels, operations,
-  failureCode, get sellerTools() { return sellerTools; },
+  failureCode, getSellerTools: () => sellerTools,
   scheduleTelegramDashboard
 });
 async function telegramReply(chat, text, buttons) {
