@@ -157,3 +157,11 @@
 - Added focused tests for session creation, stale callback rejection, cancellation, and dependency validation.
 - Added module and test syntax checks. GitHub Actions is still queued for the latest branch head, so this extraction is not yet CI-verified. Production `main`, the live database, and the WhatsApp session remain untouched.
 
+## Seller dashboard extraction
+
+- Moved the seller-facing shop dashboard and order workflow into `src/orders/seller-dashboard.js`.
+- Preserved shop membership scoping, owner/staff roles, owner-only controls, alert configuration, staff assignment, stock staging and confirmation, stock status readback, order item verification, shipment history, fulfillment actions, 89-day order history, filters, pagination, and shop-specific audit recording.
+- Kept the dashboard's existing in-memory expiring button selections and stock drafts injected from the composition root; no database schema or persisted key format was changed.
+- Added tests for the empty-shop state and rejection of an unavailable shop.
+- Added module and test syntax checks. CI remains pending for the latest branch head; this extraction is not yet verified by the full suite. Production `main`, the live database, and the WhatsApp session remain untouched.
+
