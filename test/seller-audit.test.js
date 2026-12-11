@@ -1100,15 +1100,13 @@ test('scoped order item lookup rejects missing and foreign shop identities', asy
   assert.equal((await client.items(orderId)).items[0].shopId, shopA);
 });
 
-test('an image appended during another image send stays in the queue', async t => {
+test('legacy per-product photo jobs are drained without sending extra order messages', async t => {
   const h = harness(t);
-  h.app.store.set('whatsappPhotoQueue', [{ photo: 'first', attempts: 0 }]);
-  h.app.wa.sendPhoto = async () => {
-    const queue = h.app.store.get('whatsappPhotoQueue');
-    h.app.store.set('whatsappPhotoQueue', [...queue, { photo: 'second', attempts: 0 }]);
-  };
+  h.app.store.set('whatsappPhotoQueue', [{ photo: 'first', attempts: 0 }, { photo: 'second', attempts: 0 }]);
+  h.app.wa.sendPhoto = async () => { throw Error('legacy image queue must not send a separate message'); };
   await h.app.deliverOrderPhotos();
-  assert.equal(h.app.store.get('whatsappPhotoQueue')[0].photo, 'second');
+  assert.deepEqual(h.app.store.get('whatsappPhotoQueue'), []);
+  assert.equal(h.sent.length, 0);
 });
 
 test('encrypted backup and restore preserve connections while removing leases and stale writes', t => {
@@ -1134,26 +1132,27 @@ test('encrypted backup and restore preserve connections while removing leases an
   assert.notEqual(wrong.status, 0);
 });
 
-test('seller product images are queued with shop labels and retried after WhatsApp failure', async t => {
+test('seller order details and one product image are delivered together, with one retry on WhatsApp failure', async t => {
   const h = harness(t); h.connect(shopA, 'Shop A');
   const enabled = Date.now() - 60000;
   const jid = '2348111111111@s.whatsapp.net';
   h.app.store.set('sellerAlertShops', [shopA]);
   h.app.store.set('sellerAlert:' + shopA, { jid, cursor: enabled });
+  h.app.wa.sendPhoto = async () => { throw Error('offline'); };
   h.setHandler(url => url.pathname === '/orders'
     ? Response.json({ orders: [{ id: orderId, shopId: shopA, number: '123', createdAt: new Date(enabled + 1000).toISOString() }] })
     : Response.json({ orderId, items: [item(shopA, { product: { name: 'Glass', sellerSku: 'GLASS', imageUrl: 'https://ng.jumia.is/image.jpg' } })] }));
   await h.app.scanSellerAlerts();
-  assert.equal(h.app.store.get('whatsappPhotoQueue')[0].jid, jid);
-  h.app.wa.sendPhoto = async () => { throw Error('offline'); };
-  await h.app.deliverOrderPhotos();
-  assert.equal(h.app.store.get('whatsappPhotoQueue')[0].attempts, 1);
+  assert.equal(h.app.store.notificationStats().pending, 1);
+  assert.deepEqual(h.app.store.get('whatsappPhotoQueue') || [], []);
   let photo;
-  h.app.wa.sendPhoto = async (url, caption, destination) => { photo = { url, caption, destination }; };
-  await h.app.deliverOrderPhotos();
+  h.app.wa.sendPhoto = async (url, caption, destination) => { photo = { url, caption, destination };h.sent.push({photo:url,caption,jid:destination}); };
+  h.app.store.db.prepare('UPDATE notifications SET available=0').run();
+  await h.app.deliverSellerNotifications();
   assert.equal(photo.destination, jid);
-  assert.match(photo.caption, /Shop A.*Glass.*GLASS/);
-  assert.deepEqual(h.app.store.get('whatsappPhotoQueue'), []);
+  assert.match(photo.caption, /New Jumia order[\\s\\S]*Glass[\\s\\S]*GLASS/);
+  assert.equal(h.sent.length, 1);
+  assert.deepEqual(h.app.store.get('whatsappPhotoQueue') || [], []);
 });
 
 test('Ready to Ship requires the current selected package and submits only once', async t => {
