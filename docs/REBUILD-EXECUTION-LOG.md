@@ -189,3 +189,12 @@
 - Added focused tests for private-chat enforcement and callback acknowledgement when intake is rate limited, plus syntax checks.
 - CI remains pending. The router extraction has not yet been verified by the full test suite. Production `main`, the live database, and the WhatsApp session remain untouched.
 
+## Additional Telegram and runtime service extractions
+
+- Extracted the order-photo sender into `src/telegram/order-images.js`, retaining approved photo URL filtering, deduplication, the five-image cap, and best-effort delivery.
+- Extracted accepted Jumia write-feed recovery into `src/orders/write-feed-recovery.js`, preserving shop ownership checks, recovered feed metadata, transaction boundaries, and accepted-to-tracked state changes.
+- Extracted watchdog/storage-health ingestion and owner incident reporting into `src/app/reliability-check.js`; made its clock injectable for deterministic tests.
+- Extracted verified scheduled backups into `src/app/scheduled-backup.js`, preserving the recent verified remote-backup skip, local restore drill, encrypted recovery bundle, Telegram off-host copy, upload fallback, retry backoff, and in-flight backup reuse. Shutdown now waits on the service-owned in-flight task.
+- Added focused tests and syntax checks for each service.
+- Full CI is still pending on the rebuild branch. No production merge, deployment, database migration, or WhatsApp session change.
+
