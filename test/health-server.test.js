@@ -6,7 +6,7 @@ import { startHealthServer } from '../src/app/health-server.js';
 test('health server exposes liveness and readiness without exposing operations', async t => {
   const server = startHealthServer({
     operations: { snapshot: () => ({ private: true }) },
-    token: 'secret',
+    token: 'test-operations-token-that-is-at-least-32-chars',
     status: () => ({ live: true, ready: false, healthy: true, issues: ['warming'] })
   });
   await once(server, 'listening');
