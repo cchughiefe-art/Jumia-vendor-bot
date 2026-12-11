@@ -6,6 +6,7 @@ import {
   createHmac,
 } from "node:crypto";
 import { sealData, unsealData } from "./persistence/data-crypto.js";
+import { KeyValueRepository } from "./persistence/kv-repository.js";
 
 export class Store {
   constructor(dir, key, { snapshot = false } = {}) {
@@ -72,6 +73,7 @@ export class Store {
             .run(this.encodeNotice(row.text), row.id);
       }
     });
+    this.kv = new KeyValueRepository(this.db, { seal: text => this.seal(text), unseal: value => this.unseal(value) });
     this.lease = randomBytes(16).toString("hex");
   }
   seal(text) {
@@ -81,18 +83,13 @@ export class Store {
     return unsealData(this.key, value);
   }
   get(k) {
-    const r = this.db.prepare("SELECT v FROM kv WHERE k=?").get(k);
-    return r ? JSON.parse(this.unseal(r.v)) : undefined;
+    return this.kv.get(k);
   }
   set(k, value) {
-    this.db
-      .prepare(
-        "INSERT INTO kv VALUES (?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v",
-      )
-      .run(k, this.seal(JSON.stringify(value)));
+    return this.kv.set(k, value);
   }
   remove(k) {
-    this.db.prepare("DELETE FROM kv WHERE k=?").run(k);
+    return this.kv.remove(k);
   }
   transaction(fn) {
     if (fn.constructor.name === "AsyncFunction") throw new Error("Transactions require synchronous callbacks");
