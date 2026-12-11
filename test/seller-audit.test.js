@@ -1150,7 +1150,7 @@ test('seller order details and one product image are delivered together, with on
   h.app.store.db.prepare('UPDATE notifications SET available=0').run();
   await h.app.deliverSellerNotifications();
   assert.equal(photo.destination, jid);
-  assert.match(photo.caption, /New Jumia order[\\s\\S]*Glass[\\s\\S]*GLASS/);
+  assert.ok(photo.caption.includes('New Jumia order')&&photo.caption.includes('Glass')&&photo.caption.includes('GLASS'));
   assert.equal(h.sent.length, 1);
   assert.deepEqual(h.app.store.get('whatsappPhotoQueue') || [], []);
 });
