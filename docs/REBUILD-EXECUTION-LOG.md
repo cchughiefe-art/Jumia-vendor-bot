@@ -78,3 +78,12 @@
 - Added tests for populated reports, offline/no-shop states, and owner isolation.
 - Alert scanning and notification delivery remain in their existing services; this extraction is limited to status reporting.
 - CI is still pending for this branch. No production merge, deployment, database migration, or WhatsApp session change.
+
+
+## Seller order scan query planning extraction
+
+- Moved incremental and recovery query construction into `src/orders/order-scan-queries.js`.
+- Preserved the three regular queries, seven-day creation reconciliation, five-minute reconciliation cadence, 89-day recovery window, and one-time all-status upgrade reconciliation.
+- Added focused tests for new shops, upgrade recovery, normal incremental scans, and due reconciliation.
+- The scan executor, item validation, alert deduplication, and notification queues remain unchanged.
+- Latest branch verification is still queued; no production merge or live service changes.
