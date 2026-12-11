@@ -20,3 +20,19 @@ test('outbox delivery safely drains empty queues',async()=>{
 });
 
 test('outbox delivery validates dependencies',()=>assert.throws(()=>createOutboxDelivery({}),/Cannot read properties|undefined/));
+
+test('legacy WhatsApp photo fallback uses the injected owner phone',async()=>{
+ const sent=[],marked=[];
+ let queue=[{photo:'https://images.example/item.jpg',caption:'Order photo',attempts:0}];
+ const store={get:key=>key==='whatsappPhotoQueue'?queue:undefined,set:(key,value)=>{if(key==='whatsappPhotoQueue')queue=value;},
+  ack(){},decodeNotice:x=>x,db:{exec(){},prepare:()=>({all:()=>[],run(){}})}};
+ const service=createOutboxDelivery({store,orderIdPattern:/^[a-f0-9-]{36}$/i,stockReadback:async()=>'',feedActivity:{record(){}},
+  telegramReply:async()=>{},telegramOwner:'10001',feedButtons:()=>[],telegramEnabled:false,
+  sellerTools:{autoFulfillment:{photoSent:(photo)=>marked.push(photo)}},
+  wa:{sendPhoto:async(...args)=>sent.push(args)},ownerPhone:'2348000000000',
+  sendWhatsAppNotice:async()=>{}});
+ await service.deliverOrderPhotos();
+ assert.deepEqual(sent,[['https://images.example/item.jpg','Order photo','2348000000000@s.whatsapp.net']]);
+ assert.equal(queue.length,0);
+ assert.equal(marked.length,1);
+});
