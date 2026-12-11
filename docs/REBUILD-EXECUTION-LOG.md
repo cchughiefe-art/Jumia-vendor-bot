@@ -10,6 +10,8 @@
 - Added focused unit tests in `test/config-environment.test.js`.
 - Added the new config module to the syntax-check script.
 
+- Routed the health server port through the same validated configuration module and added boundary tests.
+
 ### Verification status
 - Repository changes are committed to the rebuild branch.
 - A GitHub Actions run has not yet been returned for the current branch head. Do not treat this milestone as CI-verified or production-ready.
