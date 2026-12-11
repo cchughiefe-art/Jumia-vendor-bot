@@ -173,6 +173,12 @@ startMenu.unshift(needsAttention);
 startMenu.push([{ text: '⚙️ Settings and seller tools', callback_data: 'tools:home' }]);
 const homeText = '🏪 Jumia Seller Dashboard\n\nChoose what you want to do below. Order alerts arrive on Telegram and your linked WhatsApp number.\n\nType /help for the full command list.';
 
+const orderIdPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+const feedActivity = createFeedActivity({ store });
+const feedUi = createFeedUi({store,telegramReply,orderButton,startMenu,orderIdPattern,api,readGlobalStock,stockLabel});
+const {showNeedsAttention,showActivity,feedButtons,stockReadback,showFeedStatus} = feedUi;
+
+
 const stockCatalogScanner = createStockCatalogScanner({
   store,
   shops: () => store.db.prepare("SELECT k FROM kv WHERE k LIKE 'sellerShop:%' ORDER BY k").all().map(({k}) => store.get(k)).filter(Boolean),
@@ -210,7 +216,6 @@ const stockUpdateFlow = createStockUpdateFlow({
 const handleStock = stockUpdateFlow.handleStock;
 
 
-const orderIdPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 
 
 
@@ -252,10 +257,7 @@ const handleFulfillment = createFulfillmentHandler({
 });
 
 
-const feedActivity = createFeedActivity({ store });
 
-const feedUi = createFeedUi({store,telegramReply,orderButton,startMenu,orderIdPattern,api,readGlobalStock,stockLabel});
-const {showNeedsAttention,showActivity,feedButtons,stockReadback,showFeedStatus} = feedUi;
 
 
 const sellerOrderLinks = new Map();
