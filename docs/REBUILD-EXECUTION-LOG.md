@@ -138,3 +138,14 @@
 - Main runtime now supplies dependencies through a factory; SellerTools is resolved lazily so module wiring does not access it before its initialization.
 - Added focused tests for empty queues, successful durable delivery and billing settlement, and stale menu authorization.
 - Production database and WhatsApp session are untouched. CI must pass before merge.
+
+## Seller order discovery extraction
+
+- Moved connected-shop order discovery into `src/notifications/seller-order-discovery.js`.
+- Preserved account-to-shop alert destination synchronization, all-connected-shop discovery (including shops without WhatsApp alerts), round-robin scanning of up to 20 shops per pass, and per-shop tenant worker scheduling.
+- Preserved incremental and recovery query planning, 89-day recovery-gap warning, order/shop ownership validation, item readiness checks, auto-fulfillment observation, shipment-event deduplication, Telegram chunking, WhatsApp notification deduplication, diagnostic counters, cursor advancement only after successful scans, and notification delivery after the scan.
+- Wired the service into the composition root using explicit dependencies. No order query, message format, billing reservation, or database schema was intentionally changed.
+- Added focused tests for the empty-shop scan path, health reporting, notification drain, and dependency validation.
+- Added the new service and test to the syntax-check script.
+- GitHub Actions was queued for the current commit at the time of this update. This extraction is not yet CI-verified. Production `main`, the live database, and the WhatsApp session remain untouched.
+
