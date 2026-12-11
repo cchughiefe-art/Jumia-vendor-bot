@@ -1,4 +1,5 @@
 import { randomUUID, createHash } from 'node:crypto';
+import { calculateIssuedCredits } from './billing/ledger.js';
 
 export const bundles = Object.freeze({ single: { name:'1 order', amount:20, credits:1 }, bundle: { name:'30 orders', amount:500, credits:30 }, sixty: { name:'60 orders', amount:1000, credits:60 } });
 export const freeTrialOrders = 20;
@@ -121,21 +122,8 @@ export class Billing {
       .reduce((sum,{k})=>{const gift=this.store.get(k);return sum+(gift?.user===user?Number(gift.credits)||0:0);},0);
     const trial=Number(account.trial?.granted)||0;
     const rows=this.store.db.prepare('SELECT state,body FROM billing_order_usage WHERE user=?').all(user);
-    const counts={charged:0,reserved:0,released:0,trial:0,bonus:0,paid:0};
-    for(const row of rows){
-      if(Object.hasOwn(counts,row.state))counts[row.state]++;
-      const source=JSON.parse(this.store.unseal(row.body)).creditSource;
-      if(row.state==='charged'||row.state==='reserved')if(Object.hasOwn(counts,source))counts[source]++;
-    }
-    const issued=paid+gifts+trial;
-    const expected={available:issued-counts.charged-counts.reserved,held:counts.reserved,used:counts.charged};
-    const bonusCharged=rows.filter(row=>row.state==='charged'&&JSON.parse(this.store.unseal(row.body)).creditSource==='bonus').length;
-    const bonusHeld=rows.filter(row=>row.state==='reserved'&&JSON.parse(this.store.unseal(row.body)).creditSource==='bonus').length;
-    const bonusExpected={available:gifts-bonusCharged-bonusHeld,held:bonusHeld,used:bonusCharged};
-    const bonus=account.bonus||{available:0,held:0,used:0};
-    return {user,mode:account.mode,balance,expected,issued:{paid,trial,gifted:gifts,total:issued},bonus,bonusExpected,counts,
-      mismatch:balance.available!==expected.available||balance.held!==expected.held||balance.used!==expected.used||
-        ((account.bonus||gifts>0)&&(bonus.available!==bonusExpected.available||bonus.held!==bonusExpected.held||bonus.used!==bonusExpected.used))};
+    const usageRows=rows.map(row=>({state:row.state,...JSON.parse(this.store.unseal(row.body))}));
+    return calculateIssuedCredits({user,mode:account.mode,balance,paid,gifts,trial,usageRows,bonus:account.bonus});
   }
   auditAccounts() {
     const users=this.store.db.prepare("SELECT k FROM kv WHERE k LIKE 'billingAccount:%' ORDER BY k").all()
