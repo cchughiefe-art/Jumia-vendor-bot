@@ -22,7 +22,7 @@ import { calculateIssuedCredits } from "../src/billing/ledger.js";
 
 test("ledger keeps gifted bonus reservations separate from standard credits", () => {
   const report = calculateIssuedCredits({
-    user: "123", mode: "credits", balance: { available: 8, held: 1, used: 1 },
+    user: "123", mode: "credits", balance: { available: 9, held: 1, used: 1 },
     paid: 8, gifts: 3, trial: 0,
     usageRows: [
       { state: "charged", creditSource: "bonus" },
