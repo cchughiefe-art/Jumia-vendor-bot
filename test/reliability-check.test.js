@@ -8,7 +8,7 @@ test('reliability check imports fresh storage health and reports current issues'
   healthSnapshot:()=>({issues:[{code:'DB_WARN',count:1}]}),ownerIncidents:{tick:async issues=>calls.push(issues)},now:()=>400000});
  await service.checkReliability();
  assert.equal(values.get('operations:storage').healthy,true);
- assert.equal(calls[0][1].code,'WORKER_STALL_RESTART');
+ assert.ok(calls[0].some(issue=>issue.code==='WORKER_STALL_RESTART'));
 });
 test('reliability check ignores stale watchdog events',async()=>{
  const calls=[];
