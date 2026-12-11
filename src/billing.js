@@ -113,6 +113,59 @@ export class Billing {
     return this.store.db.prepare('SELECT state,body,created FROM billing_order_usage WHERE user=? ORDER BY created DESC,id DESC LIMIT 11 OFFSET ?').all(user,offset)
       .map(row=>({...row,...JSON.parse(this.store.unseal(row.body))}));
   }
+  issued(user) {
+    const account=this.account(user),balance=this.balance(user);
+    const paid=this.store.db.prepare("SELECT body FROM billing_invoices WHERE user=? AND state='paid'").all(user)
+      .reduce((sum,row)=>sum+(JSON.parse(this.store.unseal(row.body)).credits||0),0);
+    const gifts=this.store.db.prepare("SELECT k FROM kv WHERE k LIKE 'billingGift:%'").all()
+      .reduce((sum,{k})=>{const gift=this.store.get(k);return sum+(gift?.user===user?Number(gift.credits)||0:0);},0);
+    const trial=Number(account.trial?.granted)||0;
+    const rows=this.store.db.prepare('SELECT state,body FROM billing_order_usage WHERE user=?').all(user);
+    const counts={charged:0,reserved:0,released:0,trial:0,bonus:0,paid:0};
+    for(const row of rows){
+      if(Object.hasOwn(counts,row.state))counts[row.state]++;
+      const source=JSON.parse(this.store.unseal(row.body)).creditSource;
+      if(row.state==='charged'||row.state==='reserved')if(Object.hasOwn(counts,source))counts[source]++;
+    }
+    const known=paid+gifts+trial,total=balance.available+balance.held+balance.used;
+    const legacy=Math.max(0,total-known),issued=known+legacy;
+    const expected={available:issued-counts.charged-counts.reserved,held:counts.reserved,used:counts.charged};
+    const bonusExpected={available:gifts-counts.bonus-(rows.filter(row=>row.state==='reserved'&&JSON.parse(this.store.unseal(row.body)).creditSource==='bonus').length),held:rows.filter(row=>row.state==='reserved'&&JSON.parse(this.store.unseal(row.body)).creditSource==='bonus').length,used:counts.bonus};
+    return {user,mode:account.mode,balance,expected,issued:{paid,trial,gifted:gifts,legacy,total:issued},bonus:account.bonus||{available:0,held:0,used:0},bonusExpected,counts,
+      mismatch:balance.available!==expected.available||balance.held!==expected.held||balance.used!==expected.used||
+        (account.bonus&&(account.bonus.available!==bonusExpected.available||account.bonus.held!==bonusExpected.held||account.bonus.used!==bonusExpected.used))};
+  }
+  auditAccounts() {
+    const users=this.store.db.prepare("SELECT k FROM kv WHERE k LIKE 'billingAccount:%' ORDER BY k").all()
+      .map(({k})=>k.slice('billingAccount:'.length)).filter(user=>person(user));
+    return users.map(user=>this.issued(user));
+  }
+  reconcile(user) {
+    if(user===this.owner)throw Error('The platform owner has free access and is not part of vendor order-credit billing.');
+    return this.store.transaction(()=>{
+      const report=this.issued(user);
+      if(report.expected.available<0||report.bonusExpected.available<0)throw Error('The credit ledger does not support a safe automatic repair. Keep the balance unchanged and contact support.');
+      const before=report.balance;
+      this.store.db.prepare('INSERT INTO billing_credits(user,available,held,used) VALUES (?,?,?,?) ON CONFLICT(user) DO UPDATE SET available=excluded.available,held=excluded.held,used=excluded.used')
+        .run(user,report.expected.available,report.expected.held,report.expected.used);
+      const account=this.account(user);
+      if(account.bonus||report.issued.gifted){
+        this.store.set('billingAccount:'+user,{...account,bonus:{...account.bonus,...report.bonusExpected}});
+      }
+      this.store.audit({at:this.now(),user:this.owner,action:'Order-credit ledger reconciled',seller:user,before,after:report.expected});
+      return {...report,balance:report.expected,repaired:report.mismatch};
+    });
+  }
+  reconcileAll(actor) {
+    if(actor!==this.owner)throw Error('Only the bot owner can reconcile vendor order credits.');
+    const results=[];
+    for(const report of this.auditAccounts()){
+      if(!report.mismatch)continue;
+      try{results.push(this.reconcile(report.user));}
+      catch(error){results.push({user:report.user,repaired:false,error:error.message,mismatch:true});}
+    }
+    return results;
+  }
   saveBank(actor, input) {
     if(actor!==this.owner)throw Error('Only the bot owner can set payment details.');
     const plain=input.trim().match(/^(.+?)\s+(\d{10})\s+(.+)$/);
