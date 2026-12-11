@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { queueCancellation, queueOrderUpdate, activeShop } from './cancellations.js';
-export const shipmentStatuses = { PENDING:'Pending', READY_TO_SHIP:'Ready to ship', SHIPPED:'Shipped', DELIVERED:'Delivered', FAILED:'Delivery failed', RETURNED:'Returned', CANCELED:'Cancelled' };
-export const orderStatus = value => {const status=String(value||'UNKNOWN').toUpperCase().replaceAll('-','_');return status==='CANCELLED'?'CANCELED':status;};
+import { shipmentStatuses, orderStatus, shipmentDetails } from './orders/status.js';
+export { shipmentStatuses, orderStatus, shipmentDetails } from './orders/status.js';
 export function observeShipment(store, shop, orderId, number, items, now=Date.now()) {
   const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
   if (!activeShop(store,shop)||!uuid.test(orderId)||!Array.isArray(items) || !items.length || items.some(item=>item.shopId?.toLowerCase()!==shop.id||!uuid.test(item.id||''))) throw Error('Shipment items could not be verified for this shop');
