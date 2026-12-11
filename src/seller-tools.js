@@ -805,7 +805,18 @@ export class SellerTools {
       else if (operation === 'demo') await this.demo(chat, key);
       else {
         const link = this.getLink(key);
-        if (!link || link.user !== user || link.kind !== operation || link.expires <= Date.now()) throw new Error('This button expired. Open Seller tools again.');
+        if (!link || link.user !== user || link.kind !== operation || link.expires <= Date.now()) {
+          // Old Telegram keyboards can outlive their 24-hour action token. Never leave
+          // a visible button as a dead end: safely rebuild the relevant shop menu.
+          if (['catalog','search','orders','pending','ready','shipped','delivered','failed','cancelled','returned'].includes(operation)) {
+            await this.pickShop(user, chat, operation);
+          } else if (['staff','disconnect','dropoff'].includes(operation)) {
+            await this.pickShop(user, chat, operation, true);
+          } else {
+            await this.menu(user, chat);
+          }
+          return true;
+        }
         const value = link.value;
         if (['catalog', 'search', 'orders', 'pending', 'ready', 'shipped', 'delivered', 'failed', 'cancelled', 'returned', 'staff', 'disconnect', 'dropoff'].includes(operation)) {
           const shop = (await this.shops(user)).find(shop => shop.id === value && (!['staff', 'disconnect', 'dropoff'].includes(operation) || shop.owner === user || user===this.owner));
