@@ -20,6 +20,8 @@
 - Added codec tests for UTF-8 round trips, tamper detection, wrong keys and truncated ciphertext, and included the module in syntax checks.
 - Extracted order-status normalization, status labels and shipment-history presentation into `src/orders/status.js`; the existing shipment observer re-exports the helpers to preserve its current public interface.
 - Added focused tests for cancellation normalization, status labels, tracking-number deduplication and shipment-history output.
+- Extracted issued-credit arithmetic into pure `src/billing/ledger.js`; `Billing.issued()` now reads/decrypts persisted rows and delegates the reconciliation calculation to the domain module. This preserves the existing ledger semantics while making standard and gifted-credit accounting independently testable.
+- Added ledger tests for charged/reserved/released credits, separate gifted-credit holds and counter mismatches.
 
 ### Verification status
 - Repository changes are committed to the rebuild branch.
