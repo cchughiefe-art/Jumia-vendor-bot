@@ -388,7 +388,7 @@ export class SellerTools {
       label.selected = true; this.store.set('labelSheet:' + user, labels);
     }
     const ready = shops.filter(shop => shop.owner === user || shop.staff?.[user] === 'packing');
-    return this.reply(chat, 'Ready to Ship → A4 PDF\nChoose a shop to collect all its current labels automatically. Up to four labels per page.\n\n' + labels.filter(entry => entry.selected).length + ' manual labels selected. Saved PDFs expire after 30 minutes.', [
+    return this.reply(chat, 'Ready to Ship → A4 PDF\nChoose a shop to collect all its current labels automatically. Two labels per A4 page.\n\n' + labels.filter(entry => entry.selected).length + ' manual labels selected. Saved PDFs expire after 30 minutes.', [
       ...ready.flatMap(shop => [this.choice(user, 'readyLabels', { shopId: shop.id }, 'A4 PDF · ' + shop.name),
         ...(shop.owner === user ? [this.choice(user, 'readyLabelsWa', { shopId: shop.id }, 'A4 to WhatsApp · ' + shop.name)] : [])]),
       row('Build manual sheet · two per page', 'labelBuild'), row('Clear saved labels', 'labelClear'), home]);
