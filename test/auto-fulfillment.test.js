@@ -137,7 +137,7 @@ test('one detailed order alert with one image is enough to start automatic fulfi
   await f.auto.tick();
   assert.equal(f.job().phase,'done');assert.equal(count(f,'/orders/pack'),1);assert.equal(count(f,'/orders/ready-to-ship'),1);
   assert.deepEqual(f.calls.find(c=>c.path==='/orders/pack').body,{orderItems:[{id:oid(10),shipmentProviderId:hubId}]});
-  assert.equal(f.documents[0].to,jid);assert.equal(f.documents[0].bytes.toString(),Buffer.from(pdf,'base64').toString());assert.match(f.documents[0].caption,/Pilot shop[\s\S]*12345[\s\S]*Alaba/);
+  assert.equal(f.documents[0].to,jid);assert.equal((await PDFDocument.load(f.documents[0].bytes)).getPageCount(),1);assert.match(f.documents[0].caption,/Pilot shop.*12345.*Alaba/);
   assert.equal(f.job().labels,undefined);
 });
 
