@@ -652,7 +652,7 @@ export class SellerTools {
     const adminCommand = /^\/(plan_set|default_plan|grant_plan|reply_ticket|close_ticket|billing_bank|growth_referral|growth_referral_off)(?:\s|$)/.test(input);
     const adminOperations = new Set([
       'admin','adminShops','adminShop','adminOpenShop','adminGrowth','growthReward','billingAdmin','billingReceipts','billingReview','billingVerify',
-      'billingReject','billingRejectConfirm','billingApprove','billingGifts','billingGiftFor','billingGiftConfirm',
+      'billingReject','billingRejectConfirm','billingApprove','billingGifts','billingGiftFor','billingGiftConfirm','billingAudit',
       'billingBank','billingEnable','billingEnableConfirm','adminAlerts','billingFreePilotInvite','billingFreePilots','billingFreePilotRevoke','billingFreePilotRevokeConfirm','adminAutoToggle','vendors'
     ]);
     const adminAction = toolAction && adminOperations.has(action.slice('tools:'.length).split(':')[0]);
