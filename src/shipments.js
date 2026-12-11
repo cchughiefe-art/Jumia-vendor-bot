@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { queueCancellation, queueOrderUpdate, activeShop } from './cancellations.js';
 import { shipmentStatuses, orderStatus, shipmentDetails } from './orders/status.js';
+import { decideShipmentEvents } from './orders/shipment-events.js';
 export { shipmentStatuses, orderStatus, shipmentDetails } from './orders/status.js';
 export function observeShipment(store, shop, orderId, number, items, now=Date.now()) {
   const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -16,25 +17,15 @@ export function observeShipment(store, shop, orderId, number, items, now=Date.no
       sequence:same?previous.sequence:(previous?.sequence||0)+1,
       history:same?previous.history:[...(previous?.history||[]),event].slice(-20)};
     const oldStates=previous?.history?.at(-1)?.states||[];
-    const removed=states.filter(item=>item.status==='CANCELED'),oldRemoved=oldStates.filter(item=>orderStatus(item.status)==='CANCELED');
-    const cancellationChanged=JSON.stringify(removed.map(x=>x.id))!==JSON.stringify(oldRemoved.map(x=>x.id));
-    const hadReadyAlert=Boolean(previous?.readyAlerted||previous?.history?.some(event=>event.states.some(item=>orderStatus(item.status)==='READY_TO_SHIP')));
-    const readyTransition=Boolean(previous&&!hadReadyAlert&&states.some(item=>item.status==='READY_TO_SHIP'));
+    const decisions=decideShipmentEvents({previous,states,oldStates,same});
+    const {removed,hadReadyAlert,readyTransition,cancellationEvent,hadCancellation,statusEvent}=decisions;
     record.readyAlerted=hadReadyAlert||readyTransition;
     const legacyId=previous&&!previous.updatesVersion?'shipment:'+shop.id+':'+orderId+':'+previous.sequence:undefined;
-    const cancellationEvent=removed.length&&(!previous||cancellationChanged||
-      (same&&(previous.lastUpdate==='cancellation'||!previous.updatesVersion)));
     if(cancellationEvent){
-      const hadCancellation=previous?.history?.some(event=>event.states.some(item=>orderStatus(item.status)==='CANCELED'));
       record.cancellationId=same?previous.cancellationId:hadCancellation&&previous.updatesVersion?record.sequence:undefined;
       queueCancellation(store,shop,orderId,number,items,now,{legacyId:same?legacyId:undefined,eventId:record.cancellationId});record.lastUpdate='cancellation';
     }
     const statusKey='shipmentEvent:'+shop.id+':'+orderId+':'+record.sequence;
-    const changedStatuses=states.filter(item=>oldStates.some(old=>old.id===item.id&&orderStatus(old.status)!==item.status));
-    const initialStatus=states.some(item=>!['PENDING','READY_TO_SHIP','UNKNOWN'].includes(item.status));
-    const repeatedReadyItem=Boolean(hadReadyAlert&&changedStatuses.length&&changedStatuses.every(item=>item.status==='READY_TO_SHIP'));
-    const statusEvent=readyTransition||Boolean(previous&&changedStatuses.length&&!repeatedReadyItem)||
-      (!previous&&initialStatus)||(same&&previous.lastUpdate==='status')||(Boolean(previous&&!previous.updatesVersion&&initialStatus));
     if(!cancellationEvent&&statusEvent) {
       const ready=readyTransition;
       const lines=ready
