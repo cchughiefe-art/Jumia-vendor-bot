@@ -4,7 +4,8 @@ import {buildRecoveryBundle, restoreRecoveryBundle, sendRecoveryToTelegram} from
 import {readFile, writeFile, rm} from 'node:fs/promises';
 import { BulkFulfillment } from './bulk-fulfillment.js';
 import { CancellationAlerts } from './cancellations.js';
-import { TelegramPanels, editFailure } from './telegram-panels.js';
+import { TelegramPanels } from './telegram-panels.js';
+import { createTelegramClient } from './telegram/client.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { Navigation } from './navigation.js';
 import { orderMightBelong, verifiedOrder, orderQueuePages } from './orders.js';
@@ -70,37 +71,12 @@ if (Boolean(telegramToken || telegramOwner) && !telegramEnabled) {
 }
 const telegramStop = new AbortController();
 c.signal = telegramStop.signal;
-let telegramRetryAt = 0;
-
-async function telegram(method, body) {
-  if (telegramRetryAt > Date.now()) await delay(telegramRetryAt - Date.now(), undefined, { signal: telegramStop.signal });
-  const response = await fetch('https://api.telegram.org/bot' + telegramToken + '/' + method, {
-    method: 'POST', headers: body instanceof FormData ? {} : { 'Content-Type': 'application/json' },
-    body: body instanceof FormData ? body : JSON.stringify(body), redirect: 'error',
-    signal: AbortSignal.any([telegramStop.signal, AbortSignal.timeout(60000)])
-  });
-  const data = await response.json().catch(() => null);
-  if (!response.ok || !data?.ok) {
-    const status = Number(data?.error_code || response.status) || response.status;
-    const description = String(data?.description || 'Telegram rejected ' + method);
-    const error = new Error('Telegram HTTP ' + status);
-    error.status = status;
-    // Keep a compact, non-secret diagnostic code for delivery history.
-    error.telegramCode = ('HTTP_' + status + '_' + description)
-      .toUpperCase().replace(/[^A-Z0-9]+/g, '_').slice(0, 100);
-    if(method==='editMessageText'&&status===400) {
-      const reason=editFailure(description);
-      if(reason==='unchanged')return true;
-      if(reason==='unavailable')error.editUnavailable=true;
-    }
-    if (status === 429) {
-      const retry = Number(data?.parameters?.retry_after);
-      if (Number.isFinite(retry) && retry > 0) telegramRetryAt = Date.now() + Math.min(retry, 86400) * 1000;
-    }
-    throw error;
-  }
-  return data.result;
-}
+const telegramClient = createTelegramClient({
+  token: telegramToken,
+  stopSignal: telegramStop.signal,
+  wait: delay
+});
+const telegram = (method, body) => telegramClient.call(method, body);
 
 const telegramProfile = {
   "description": "For Jumia store administration only.\n\n• Telegram & WhatsApp order alerts\n• Automatic status and cancellation updates\n• Order filters, packing and shipping labels\n• Stock, prices and multiple shops\n\n20 free alerts for eligible new vendors. Then ₦20/order, ₦500/30 or ₦1,000/60. Manual payments only.\n\nYou can disconnect your shop in this bot or revoke API access through the Jumia Vendor Center website.\n\nIndependent tool, not an official Jumia service. Tap Start to connect or try the demo.",
