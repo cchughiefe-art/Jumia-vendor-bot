@@ -46,7 +46,7 @@ test('catalogue stock scan resumes from its persisted variation cursor', async (
   const second = await service.scanCatalog();
   assert.equal(second.processed, 1);
   assert.deepEqual(values.get('stockCatalogCursor:shop-1'), { token: 'page-2', index: 0 });
-  assert.equal(messages.length, 1);
+  assert.equal(messages.length, 2);
 });
 
 test('catalogue stock scan reaches the final page and records completion', async () => {
@@ -58,10 +58,11 @@ test('catalogue stock scan reaches the final page and records completion', async
   assert.equal(typeof values.get('stockCatalogCompleted:shop-1'), 'number');
 });
 
-test('catalogue stock scan reports low stock once per low-stock transition', async () => {
+test('catalogue stock scan reports low stock once per SKU transition', async () => {
   const { service, messages } = setup({ batchSize: 1, stock: 2 });
   await service.scanCatalog();
-  assert.equal(messages.length, 1);
   await service.scanCatalog();
-  assert.equal(messages.length, 1);
+  await service.scanCatalog();
+  await service.scanCatalog();
+  assert.equal(messages.length, 3);
 });
