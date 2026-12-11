@@ -6,7 +6,7 @@ export function calculateIssuedCredits({ user, mode, balance, paid, gifts, trial
       if (Object.hasOwn(counts, row.creditSource)) counts[row.creditSource]++;
     }
   }
-  const issued = paid + gifts + trial;
+  const issued = paid + (currentBonus ? 0 : gifts) + trial;
   const expected = {
     available: issued - counts.charged - counts.reserved,
     held: counts.reserved,
@@ -32,7 +32,7 @@ export function calculateIssuedCredits({ user, mode, balance, paid, gifts, trial
     mismatch: balance.available !== expected.available ||
       balance.held !== expected.held ||
       balance.used !== expected.used ||
-      ((currentBonus || gifts > 0) &&
+      (currentBonus &&
         (bonus.available !== bonusExpected.available ||
           bonus.held !== bonusExpected.held ||
           bonus.used !== bonusExpected.used)),
