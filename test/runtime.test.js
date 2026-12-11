@@ -38,7 +38,7 @@ test('dedicated callback workers run concurrently with message workers but seria
   const slowMessage=messages.submit('seller-a',async()=>{events.push('message-start');await gate.promise;events.push('message-end');});
   const sameSellerTap=callbacks.submit('seller-a',async()=>events.push('same-seller-tap'));
   const otherSellerTap=callbacks.submit('seller-b',async()=>events.push('other-seller-tap'));
-  await callbacks.drain();
+  await otherSellerTap;
   assert.deepEqual(events,['message-start','other-seller-tap']);
   gate.resolve();
   await Promise.all([slowMessage,sameSellerTap]);
