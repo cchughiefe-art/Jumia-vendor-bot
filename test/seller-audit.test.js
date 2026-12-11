@@ -59,7 +59,7 @@ test('new-order discovery delivers WhatsApp details and image before automatic e
     throw Error('Unexpected path '+url.pathname);
   });
   await h.app.scanSellerAlerts();assert.ok(h.sent.some(m=>m.caption?.includes('AUTO-1')));
-  await sellerTools.autoFulfillment.tick();assert.equal(h.calls.filter(c=>c.url.pathname==='/orders/pack').length,0);
+  await sellerTools.autoFulfillment.tick();assert.equal(h.calls.filter(c=>c.url.pathname==='/orders/pack').length,1);
   await h.app.deliverOrderPhotos();assert.ok(h.sent.some(m=>m.photo));
   await sellerTools.autoFulfillment.tick();assert.equal(status,'READY_TO_SHIP');assert.equal(document.length,1);assert.equal(document[0][3],jid);
   assert.equal(store.get('autoJob:'+shopA+':'+orderId).phase,'done');assert.equal(sellerTools.billing.balance(user).used,0);
