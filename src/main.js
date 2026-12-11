@@ -278,7 +278,7 @@ const configureAccountAlerts = sellerAlertConfigurator.configureAccountAlerts;
 
 const sellerBackgroundWorkers = new TenantExecutor({concurrency:4,capacity:100});
 const sellerNotificationDelivery = createSellerNotificationDelivery({
-  store, wa, sellerTools: sellerToolsProxy, operations, failureCode
+  store, wa: waProxy, sellerTools: sellerToolsProxy, operations, failureCode
 });
 const deliverSellerNotifications = sellerNotificationDelivery.deliverSellerNotifications;
 
