@@ -19,9 +19,9 @@ import { fileURLToPath } from "node:url";
 import { loadEnvFile } from "node:process";
 import { setTimeout as delay } from "node:timers/promises";
 
-const REPO = "cchughiefe-art/jumia-whatsapp-bot";
+const REPO = "cchughiefe-art/Jumia-vendor-bot";
 export const allowedPath = (p) =>
-  /^(package(?:-lock)?\.json|release\.json|auto-update\.mjs|(?:src|test)\/[A-Za-z0-9_./-]+\.js)$/.test(
+  /^(package(?:-lock)?\.json|release\.json|auto-update\.mjs|start\.mjs|(?:src|test)\/[A-Za-z0-9_./-]+\.(?:js|mjs|json))$/.test(
     p,
   ) && !p.split("/").some((x) => !x || x === ".." || x === ".");
 export const gitBlobHash = (bytes) =>
@@ -83,7 +83,7 @@ export async function stageRelease(
       throw Error("Incomplete repository tree");
     const entries = tree.tree.filter((x) => allowedPath(x.path));
     if (
-      entries.length > 150 ||
+      entries.length > 300 ||
       !["package.json", "package-lock.json", "src/main.js"].every((p) =>
         entries.some((x) => x.path === p),
       )
@@ -268,9 +268,9 @@ export async function main() {
     throw Error(
       "Set GITHUB_UPDATE_TOKEN in .env to a fine-grained token with Contents: Read-only for this repository.",
     );
-  const seconds = Number(process.env.AUTO_UPDATE_SECONDS || 300);
-  if (!Number.isInteger(seconds) || seconds < 60 || seconds > 86400)
-    throw Error("AUTO_UPDATE_SECONDS must be 60–86400");
+  const seconds = Number(process.env.AUTO_UPDATE_SECONDS || 30);
+  if (!Number.isInteger(seconds) || seconds < 30 || seconds > 86400)
+    throw Error("AUTO_UPDATE_SECONDS must be 30–86400");
   const stateFile = join(root, ".updates", "state.json");
   await mkdir(dirname(stateFile), { recursive: true, mode: 0o700 });
   let state = {};
