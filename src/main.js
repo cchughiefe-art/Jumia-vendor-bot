@@ -10,6 +10,7 @@ import { publishTelegramProfile } from './telegram/profile.js';
 import { createDashboardRefreshScheduler } from './telegram/dashboard-refresh.js';
 import { readGlobalStock, stockLabel } from './catalog/stock.js';
 import { createStockWatchService } from './catalog/stock-watches.js';
+import { createStockCatalogScanner } from './catalog/stock-catalog-scanner.js';
 import { fulfillmentItems, availableProviders, pendingUnpacked } from './orders/fulfillment-selection.js';
 import { createShippingLabelSender } from './telegram/shipping-label.js';
 import { jumiaPhoto, catalogPhoto, itemMoney } from './catalog/presentation.js';
@@ -219,13 +220,17 @@ function stockButtons(choices) {
   return buttons;
 }
 
+const stockCatalogScanner = createStockCatalogScanner({
+  store,
+  shops: () => store.db.prepare("SELECT k FROM kv WHERE k LIKE 'sellerShop:%' ORDER BY k").all().map(({k}) => store.get(k)).filter(Boolean),
+  getApi: shop => sellerShopApi(shop),
+  readStock: (variant, shopApi) => readGlobalStock(variant, shopApi),
+  reply: telegramReply
+});
 const stockWatchService = createStockWatchService({
   store,
   api,
   readStock: variant => readGlobalStock(variant, api),
-  shops: () => store.db.prepare("SELECT k FROM kv WHERE k LIKE 'sellerShop:%' ORDER BY k").all().map(({k}) => store.get(k)).filter(Boolean),
-  getApi: shop => sellerShopApi(shop),
-  readCatalogStock: (variant, shopApi) => readGlobalStock(variant, shopApi),
   reply: telegramReply,
   owner: telegramOwner,
   dashboard: startMenu
@@ -237,7 +242,7 @@ async function scanStockWatches() {
   return stockWatchService.scan();
 }
 async function scanStockCatalog() {
-  return stockWatchService.scanCatalog();
+  return stockCatalogScanner.scan();
 }
 
 async function handleStock(message, action) {
