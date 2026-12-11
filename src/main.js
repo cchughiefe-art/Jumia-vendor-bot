@@ -22,6 +22,7 @@ import { createOrderAlertStatus } from './notifications/order-alert-status.js';
 import { createSellerNotificationDelivery } from './notifications/seller-notification-delivery.js';
 import { createSellerOrderDiscovery } from './notifications/seller-order-discovery.js';
 import { createSellerDashboard } from './orders/seller-dashboard.js';
+import { createSellerShopClient } from './jumia/seller-shop-client.js';
 import { createOutboxDelivery } from './notifications/outbox-delivery.js';
 import { createTelegramPollingService } from './telegram/polling.js';
 import { createTelegramUpdateRouter } from './telegram/update-router.js';
@@ -103,6 +104,9 @@ const telegramClient = createTelegramClient({
   wait: delay
 });
 const telegram = (method, body) => telegramClient.call(method, body);
+
+const sellerShopClient = createSellerShopClient({Jumia,store,config:c,owner:telegramOwner,api});
+const sellerShopApi = sellerShopClient.sellerShopApi;
 
 async function configureTelegramProfile() {
   return publishTelegramProfile({ telegram, store });
