@@ -10,6 +10,7 @@ import { publishTelegramProfile } from './telegram/profile.js';
 import { createDashboardRefreshScheduler } from './telegram/dashboard-refresh.js';
 import { readGlobalStock, stockLabel, stockWatchTransition } from './catalog/stock.js';
 import { networkFailureCode } from './shared/errors.js';
+import { createTelegramUpdateProcessor } from './telegram/update-context.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { Navigation } from './navigation.js';
 import { orderMightBelong, verifiedOrder, orderQueuePages } from './orders.js';
@@ -1283,21 +1284,11 @@ const telegramWorkers = new TenantExecutor({concurrency:4,capacity:200,sharedAct
 // locks preserve a seller's action order across both pools.
 const telegramCallbackWorkers = new TenantExecutor({concurrency:8,capacity:200,sharedActive:telegramActiveTenants});
 const telegramQueueDepth = () => telegramWorkers.pending.length + telegramCallbackWorkers.pending.length;
-async function processTelegramUpdate(incoming) {
-  const callback = incoming.callback_query, message = callback?.message || incoming.message;
-  const user = String((callback?.from || message?.from)?.id);
-  if (message?.chat?.type !== 'private' || String(message.chat.id) !== user) return;
-  let action = callback?.data || message?.text?.trim() || '';
-  if (callback && action.startsWith('nav:back:')) {
-    action = navigation.follow(user,action);
-    incoming = {...incoming,callback_query:{...callback,data:action}};
-  }
-  vendorProgress.observe(callback?.from || message.from, {started:/^\/start(?:@\w+)?(?:\s|$)/.test(action),demo:action.startsWith('tools:demo'),whatsappStep:action==='tools:whatsapp'?'number':['tools:verify','tools:resendVerify'].includes(action)?'code':undefined});
-  const context=navigation.enter(user,action);
-  if(callback&&typeof message.text==='string'&&Number.isInteger(message.message_id))context.messageId=message.message_id;
-  else if(!callback&&sellerTools.flows.has(user)&&!action.startsWith('/'))context.messageId=store.get('telegramMenu:'+user)?.messageId;
-  return navigationContext.run(context,()=>processTelegramUpdateBody(incoming));
-}
+const processTelegramUpdate = createTelegramUpdateProcessor({
+  navigation, vendorProgress, sellerTools, store, navigationContext,
+  processBody: incoming => processTelegramUpdateBody(incoming)
+});
+
 async function processTelegramUpdateBody(incoming) {
   const updates=[incoming];
       for (const update of updates) {
