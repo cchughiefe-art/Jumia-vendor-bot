@@ -206,3 +206,9 @@
 - Added tests for idempotency, cleanup ordering, and dependency validation.
 - Full CI remains pending; no production merge, deployment, database migration, or WhatsApp session change.
 
+## Composition-root initialization-order review
+
+- Reviewed the new service construction order after the dashboard, stock-flow, fulfillment, and Telegram extractions.
+- Moved Telegram order-image delivery ahead of order-browser construction, restored fulfillment UI initialization before reading its methods, and introduced lazy proxies for SellerTools and Commands where services must be composed before those application objects are fully initialized.
+- This keeps the original circular application relationships intact without eagerly reading uninitialized bindings. The fix is source-reviewed but still requires the queued CI run and runtime startup verification.
+
