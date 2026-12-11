@@ -28,6 +28,7 @@ import { createTelegramUpdateRouter } from './telegram/update-router.js';
 import { createOrderImageDelivery } from './telegram/order-images.js';
 import { createWriteFeedRecovery } from './orders/write-feed-recovery.js';
 import { createReliabilityCheck } from './app/reliability-check.js';
+import { createScheduledBackup } from './app/scheduled-backup.js';
 import { buildSellerOrderScanQueries } from './orders/order-scan-queries.js';
 import { createOrderBrowser } from './orders/order-browser.js';
 import { createFulfillmentUi } from './orders/fulfillment-ui.js';
@@ -425,32 +426,14 @@ function tick() {
   });
 }
 const backupDirectory = resolve(process.env.BACKUP_DIR || process.env.DATA_DIR || './data', process.env.BACKUP_DIR ? '.' : 'backups');
-let backupTask;
-async function scheduledBackup() {
-  if (backupTask) return backupTask;
-  const last = store.get('operations:lastBackup');
-  const remote=store.get('operations:remoteBackup');
-  if (last?.at > Date.now() - backupInterval && remote?.verified && remote?.at >= last.at) return;
-  // Failure backoff prevents a full disk from causing a backup storm every polling cycle.
-  if (store.get('operations:backupRetry') > Date.now()) return;
-  backupTask = verifiedBackup(store, backupDirectory).then(async path => {
-    operations.success('backup');
-    const bundle=await buildRecoveryBundle(path,store.key,resolve('.env'),process.env.APP_RELEASE_SHA||'local');
-    const restored=await restoreRecoveryBundle(bundle,store.key,backupDirectory);
-    await rm(restored.directory,{recursive:true,force:true});
-    store.set('operations:restoreDrill',{at:Date.now(),verified:true,counts:restored.counts});
-    await writeFile(resolve(process.env.DATA_DIR||'./data','recovery-key.txt'),store.key.toString('base64')+'\n',{mode:0o600});
-    await writeFile(path+'.recovery.enc',bundle,{mode:0o600});
-    // Always verify an independently downloadable off-host copy in the owner's existing Telegram account.
-    if(telegramEnabled){const receipt=await sendRecoveryToTelegram(bundle,telegram,telegramToken,telegramOwner);store.set('operations:remoteBackup',{...receipt,at:Date.now()});operations.success('remoteBackup');}
-    else if(process.env.BACKUP_UPLOAD_URL){await uploadSnapshot(path,store.key,process.env.BACKUP_UPLOAD_URL,fetch,c.signal);store.set('operations:remoteBackup',{at:Date.now(),uploaded:true,verified:false});}
-    console.log('Recovery backup:',telegramEnabled?'off-host upload and readback verified':'local only', 'restore drill verified');
-  }).catch(error => {
-    store.set('operations:backupRetry', Date.now() + 3600000); operations.fail('backup', error);
-    console.error('Verified backup failed', failureCode(error));
-  }).finally(() => { backupTask = undefined; });
-  return backupTask;
-}
+const scheduledBackupService = createScheduledBackup({
+ store,backupDirectory,backupInterval,verifiedBackup,operations,buildRecoveryBundle,restoreRecoveryBundle,
+ resolve,rm,writeFile,telegramEnabled,sendRecoveryToTelegram,telegram,telegramToken,telegramOwner,
+ uploadSnapshot,fetchImpl:fetch,signal:c.signal,release:process.env.APP_RELEASE_SHA||'local',
+ backupUploadUrl:process.env.BACKUP_UPLOAD_URL
+});
+const scheduledBackup = scheduledBackupService.scheduledBackup;
+
 const healthSnapshot=()=>serviceHealth({store,operations,supervisor,wa,monitor,telegramEnabled,initialized,stopped,pollSeconds:c.pollSeconds,backupInterval,started:processStarted});
 const ownerIncidents=new OwnerIncidents(store,{sendTelegram:text=>telegram('sendMessage',{chat_id:telegramOwner,text}),sendWhatsApp:text=>wa.send(text,c.ownerPhone+'@s.whatsapp.net')});
 operations.health=healthSnapshot;
@@ -466,7 +449,7 @@ const server = startHealthServer({
 async function shutdown(code = 0) {
   if (stopped) return;
   stopped = true; c.closing=true; telegramStop.abort(); dashboardRefresh.close(); clearInterval(heartbeat); clearTimeout(timer); wa.stop(); server.close();
-  await telegramTask; await supervisor.stop(); await running.catch(() => {}); if (backupTask) await backupTask; await wa.serial.catch(() => {});
+  await telegramTask; await supervisor.stop(); await running.catch(() => {}); if (scheduledBackupService.isRunning()) await scheduledBackup(); await wa.serial.catch(() => {});
   store.release(); store.close(); process.exit(code);
 }
 process.on('SIGINT', () => shutdown()); process.on('SIGTERM', () => shutdown());
