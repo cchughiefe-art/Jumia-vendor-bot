@@ -7,7 +7,8 @@ import { allowedPath, gitBlobHash, github, stageRelease } from '../auto-update.m
 
 test('updater excludes secrets, data, symlinks and path traversal', () => {
   for (const p of ['.env','data/bot.db','src/../data/a.js','src//a.js','src/a.js/../../b.js','node_modules/pkg.js']) assert.equal(allowedPath(p), false, p);
-  for (const p of ['src/main.js','src/nested/module.js','test/bot.test.js','auto-update.mjs','package.json','package-lock.json']) assert.equal(allowedPath(p), true, p);
+  for (const p of ['src/main.js','src/nested/module.js','src/module.mjs','src/config.json','test/bot.test.js','test/fixture.mjs','auto-update.mjs','start.mjs','package.json','package-lock.json']) assert.equal(allowedPath(p), true, p);
+  for (const p of ['docs/notes.md','src/../secrets.json','src/file.txt']) assert.equal(allowedPath(p), false, p);
 });
 
 test('release pins blob hashes, preserves local files and installs before publishing', async t => {
