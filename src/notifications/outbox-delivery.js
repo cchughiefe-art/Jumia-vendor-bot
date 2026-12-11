@@ -35,7 +35,7 @@ async function deliverOrderPhotos() {
     let retry;
     try {
       const current = photo.shopId ? store.get('sellerAlert:' + photo.shopId)?.jid :
-        store.get('sellerAlert:account:' + telegramOwner)?.jid || c.ownerPhone + '@s.whatsapp.net';
+        store.get('sellerAlert:account:' + telegramOwner)?.jid || ownerPhone + '@s.whatsapp.net';
       if ((!photo.owner || store.get('sellerShop:' + photo.shopId)?.owner === photo.owner) && (!photo.jid || photo.jid === current) && (photo.shopId || !store.get('legacyAlertsDisabled'))) {
         await wa.sendPhoto(photo.photo, photo.caption, photo.jid || current);
         sellerTools.autoFulfillment.photoSent(photo);
