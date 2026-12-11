@@ -130,3 +130,11 @@
 - Wired the delivery service into `src/main.js` with injected store, WhatsApp, billing, and operations dependencies.
 - Added syntax checks for the service and test.
 - CI verification is pending. No production merge, deployment, database migration, or WhatsApp session change.
+
+## Telegram reply delivery extraction
+
+- Added `src/telegram/reply-delivery.js` and moved the durable Telegram reply queue drain out of `src/main.js`.
+- The service retains tenant-worker scheduling, menu access-snapshot checks, recipient authorization, billing reservations, edit-to-send fallback, menu message ID replacement tracking, durable completion/failure handling, and 30-second dashboard refresh scheduling.
+- Main runtime now supplies dependencies through a factory; SellerTools is resolved lazily so module wiring does not access it before its initialization.
+- Added focused tests for empty queues, successful durable delivery and billing settlement, and stale menu authorization.
+- Production database and WhatsApp session are untouched. CI must pass before merge.
