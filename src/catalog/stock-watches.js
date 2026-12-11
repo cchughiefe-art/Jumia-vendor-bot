@@ -39,7 +39,7 @@ export function createStockWatchService({
     const batchLimit = Math.max(1, Math.min(100, Number(batchSize) || 20));
     let processed = 0;
     const connected = shops().filter(shop => shop && typeof shop.id === 'string' &&
-      typeof shop.owner === 'string' && shop.disabled !== true && shop.credentialKey);
+      typeof shop.owner === 'string' && shop.disabled !== true && (shop.legacy || shop.credentialKey));
     const start = connected.length ? (Number(store.get('stockCatalogShopOffset')) || 0) % connected.length : 0;
     const ordered = connected.slice(start).concat(connected.slice(0, start));
     for (let shopIndex = 0; shopIndex < ordered.length; shopIndex++) {
