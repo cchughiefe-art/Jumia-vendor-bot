@@ -17,6 +17,7 @@ import { jumiaPhoto, catalogPhoto, itemMoney } from './catalog/presentation.js';
 import { createWhatsAppOrderAlert } from './notifications/whatsapp-order-alert.js';
 import { createSellerAlertConfigurator } from './notifications/seller-alert-configuration.js';
 import { createOrderAlertStatus } from './notifications/order-alert-status.js';
+import { buildSellerOrderScanQueries } from './orders/order-scan-queries.js';
 import { createTelegramUpdateProcessor } from './telegram/update-context.js';
 import { createFeedActivity } from './telegram/feed-activity.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -706,23 +707,7 @@ async function scanSellerAlerts() {
         await telegramReply(shop.owner, shop.name + ': order discovery has a gap older than Jumia’s 89-day recovery window. Reconcile older orders in Vendor Center.');
         store.set(key, { ...setting, gapWarned: true });
       }
-      const start = Math.max((discovery.cursor || end - 89 * 86400000) - 120000, end - 89 * 86400000);
-      const upgrade=discovery.recoveryVersion!==4;
-      const reconcile = upgrade || !discovery.reconciledAt || end - discovery.reconciledAt >= 300000;
-      // The API's default today query is independent of incremental date cursors.
-      const queries = [{ size: 25, sort: 'DESC', status: 'PENDING' },
-        { size: 25, sort: 'DESC', status: 'READY_TO_SHIP' },
-        { size: 25, sort: 'ASC', updatedAfter: apiDate(start), updatedBefore: apiDate(end) }];
-      if (reconcile) {
-        // A recently created order can be indexed after the updated cursor advances.
-        // Keep createdAt and updatedAt filters in separate requests, as in the dashboard.
-        queries.unshift({ size: 25, sort: 'DESC', createdAfter: apiDate(end - 7 * 86400000), createdBefore: apiDate(end) });
-        if (discovery.cursor) for (const status of ['PENDING', 'READY_TO_SHIP'])
-          queries.push({ size: 25, sort: 'ASC', status, updatedAfter: apiDate(end - 89 * 86400000), updatedBefore: apiDate(end) });
-        // Once on upgrade, reconcile every status, including cancellations
-        // older than the last seven days and already past the saved cursor.
-        if(upgrade&&discovery.cursor)queries.push({size:25,sort:'ASC',updatedAfter:apiDate(end-89*86400000),updatedBefore:apiDate(end)});
-      }
+      const { start, upgrade, reconcile, queries } = buildSellerOrderScanQueries(discovery, end);
       const checkedOrders=new Set();
       for (const query of queries) {
       try { for await (const page of client.orders(query)) {
