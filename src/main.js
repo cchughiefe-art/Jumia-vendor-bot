@@ -1682,17 +1682,6 @@ async function sendOrderImages(chat, items) {
   }
 }
 
-function itemMoney(item) {
-  const local = item.paidPriceLocal;
-  const amount = local ?? item.paidPrice;
-  if (typeof amount === 'number' && Number.isFinite(amount)) {
-    const currency = local != null ? item.country?.currencyCode : undefined;
-    return (currency || 'Currency not provided') + ' ' + amount;
-  }
-  return money(amount);
-}
-
-async 
 let commands;
 const wa = new WhatsApp(c, store, async (owner, text) => {
   const parts = text.trim().split(/\s+/);
