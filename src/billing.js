@@ -130,7 +130,7 @@ export class Billing {
     const known=paid+gifts+trial,total=balance.available+balance.held+balance.used;
     const legacy=Math.max(0,total-known),issued=known+legacy;
     const expected={available:issued-counts.charged-counts.reserved,held:counts.reserved,used:counts.charged};
-    const bonusExpected={available:gifts-counts.bonus-(rows.filter(row=>row.state==='reserved'&&JSON.parse(this.store.unseal(row.body)).creditSource==='bonus').length),held:rows.filter(row=>row.state==='reserved'&&JSON.parse(this.store.unseal(row.body)).creditSource==='bonus').length,used:counts.bonus};
+    const bonusExpected={available:gifts-counts.bonus,held:rows.filter(row=>row.state==='reserved'&&JSON.parse(this.store.unseal(row.body)).creditSource==='bonus').length,used:counts.bonus};
     return {user,mode:account.mode,balance,expected,issued:{paid,trial,gifted:gifts,legacy,total:issued},bonus:account.bonus||{available:0,held:0,used:0},bonusExpected,counts,
       mismatch:balance.available!==expected.available||balance.held!==expected.held||balance.used!==expected.used||
         (account.bonus&&(account.bonus.available!==bonusExpected.available||account.bonus.held!==bonusExpected.held||account.bonus.used!==bonusExpected.used))};
