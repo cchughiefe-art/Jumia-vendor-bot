@@ -11,6 +11,7 @@ export function createStockWatchService({
 
   let nextScan = 0;
   let scanning = false;
+  let catalogScanning = false;
 
   async function watch(chat, sku, threshold) {
     const watches = store.get('stockWatches') || [];
@@ -32,7 +33,9 @@ export function createStockWatchService({
   }
 
   async function scanCatalog() {
-    if (typeof getApi !== 'function' || typeof readCatalogStock !== 'function') return;
+    if (catalogScanning || typeof getApi !== 'function' || typeof readCatalogStock !== 'function') return;
+    catalogScanning = true;
+    try {
     const batchLimit = Math.max(1, Math.min(100, Number(batchSize) || 20));
     let processed = 0;
     const connected = shops().filter(shop => shop && typeof shop.id === 'string' &&
@@ -96,6 +99,7 @@ export function createStockWatchService({
     }
     if (connected.length) store.set('stockCatalogShopOffset', (start + 1) % connected.length);
     return { processed, shops: connected.length };
+    } finally { catalogScanning = false; }
   }
 
   async function scan() {
