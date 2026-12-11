@@ -25,6 +25,7 @@ import { createSellerDashboard } from './orders/seller-dashboard.js';
 import { createOutboxDelivery } from './notifications/outbox-delivery.js';
 import { createTelegramPollingService } from './telegram/polling.js';
 import { createTelegramUpdateRouter } from './telegram/update-router.js';
+import { createOrderImageDelivery } from './telegram/order-images.js';
 import { buildSellerOrderScanQueries } from './orders/order-scan-queries.js';
 import { createOrderBrowser } from './orders/order-browser.js';
 import { createFulfillmentUi } from './orders/fulfillment-ui.js';
@@ -360,16 +361,9 @@ const executeTelegramJob = telegramPolling.executeTelegramJob;
 const pollTelegram = telegramPolling.pollTelegram;
 
 
-async function sendOrderImages(chat, items) {
-  const images = new Map();
-  for (const item of items) {
-    const photo = jumiaPhoto(item.product?.imageUrl);
-    if (photo) images.set(photo, [item.product?.name, item.product?.variation, item.product?.sellerSku].filter(Boolean).join(' · '));
-  }
-  for (const [photo, caption] of [...images].slice(0, 5)) {
-    await telegram('sendPhoto', { chat_id: chat, photo, caption: caption.slice(0, 700) }).catch(() => {});
-  }
-}
+const orderImageDelivery = createOrderImageDelivery({telegram,jumiaPhoto});
+const sendOrderImages = orderImageDelivery.sendOrderImages;
+
 
 let commands;
 const wa = new WhatsApp(c, store, async (owner, text) => {
