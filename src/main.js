@@ -1347,7 +1347,12 @@ async function sellerDashboard(user, chat, action, args = []) {
       ...buttons, ...(pagination.length ? [pagination] : []), history, orderButton('Refresh orders','seller:page:'+refresh), orderButton('Order sections','tools:orderMenu'), ...back]);
 }
 
-const telegramWorkers = new TenantExecutor({concurrency:4,capacity:200});
+const telegramActiveTenants = new Set();
+const telegramWorkers = new TenantExecutor({concurrency:4,capacity:200,sharedActive:telegramActiveTenants});
+// Button callbacks have their own capacity and eight concurrent slots. Shared tenant
+// locks preserve a seller's action order across both pools.
+const telegramCallbackWorkers = new TenantExecutor({concurrency:8,capacity:200,sharedActive:telegramActiveTenants});
+const telegramQueueDepth = () => telegramWorkers.pending.length + telegramCallbackWorkers.pending.length;
 async function processTelegramUpdate(incoming) {
   const callback = incoming.callback_query, message = callback?.message || incoming.message;
   const user = String((callback?.from || message?.from)?.id);
@@ -1694,8 +1699,9 @@ async function pollTelegram() {
     if(row.state==='running') {store.updateState(row.id,'review');await telegramReply(row.tenant,'The server restarted during your last action. Check Activity or refresh the order/product before submitting another change.');continue;}
     let update;try{update=JSON.parse(store.unseal(row.body));}catch(error){store.updateState(row.id,'review');operations.fail('telegramInbox',error);continue;}
     if(update.credentialsRedacted){store.updateState(row.id,'review');await telegramReply(row.tenant,'Seller setup was interrupted. Send /connect to restart it.');continue;}
-    if(telegramWorkers.pending.length>=190)await telegramWorkers.drain();
-    telegramWorkers.submit(row.tenant,()=>executeTelegramJob(update)).catch(error=>operations.fail('telegramWorker',error));
+    if(telegramQueueDepth()>=380)await Promise.all([telegramWorkers.drain(),telegramCallbackWorkers.drain()]);
+    const pool=update.callback_query?telegramCallbackWorkers:telegramWorkers;
+    pool.submit(row.tenant,()=>executeTelegramJob(update)).catch(error=>operations.fail('telegramWorker',error));
   }
   try {
     while(!telegramStop.signal.aborted) {
@@ -1711,22 +1717,22 @@ async function pollTelegram() {
           const user=String((update.callback_query?.from||message?.from)?.id);
           if(message?.text?.trim()==='/start') console.log('Telegram /start received; owner match:',user===telegramOwner,'private chat:',message.chat?.type==='private');
           if(message?.chat?.type!=='private'||String(message.chat.id)!==user){offset=update.update_id+1;store.set('telegramOffset',offset);continue;}
-          // Acknowledge button taps at intake, before the per-user worker can be delayed by Jumia/API work.
-          if(update.callback_query) await telegram('answerCallbackQuery',{callback_query_id:update.callback_query.id}).catch(()=>{});
-          if(telegramWorkers.pending.length>=190) {await telegramWorkers.drain();}
+          if(telegramQueueDepth()>=380) {await Promise.all([telegramWorkers.drain(),telegramCallbackWorkers.drain()]);}
           let saved=update;
           if(/^\/credentials(?:\s|$)/.test(message.text||'')) {
             try {if(await telegram('deleteMessage',{chat_id:message.chat.id,message_id:message.message_id})!==true)throw Error('Deletion not confirmed');update.credentialsDeleted=true;}
             catch {await telegramReply(user,'Delete your credential message manually; setup was not processed.');offset=update.update_id+1;store.set('telegramOffset',offset);continue;}
             saved={update_id:update.update_id,credentialsRedacted:true};
           }
-          if(telegramWorkers.pending.filter(job=>job.tenant===user).length>=10 || !store.allowRequest('telegramIntake:'+user)) {
+          const queuedForUser=telegramWorkers.pending.filter(job=>job.tenant===user).length+telegramCallbackWorkers.pending.filter(job=>job.tenant===user).length+(telegramActiveTenants.has(user)?1:0);
+          if(queuedForUser>=10 || !store.allowRequest('telegramIntake:'+user)) {
             if((store.get('intakeNotice:'+user)||0)<Date.now()-60000){store.set('intakeNotice:'+user,Date.now());store.replyQueued({chat_id:user,text:'Your earlier requests are still being processed, or you reached the request limit. This request was not accepted. Wait a minute and try again.'});}
             offset=update.update_id+1;store.set('telegramOffset',offset);continue;
           }
           if(store.receiveUpdate(saved,user)) {
             console.log('Telegram update accepted:',update.update_id,'actor:',user);
-            telegramWorkers.submit(user,()=>executeTelegramJob(update)).catch(error=>{operations.fail('telegramWorker',error);console.error('Telegram worker could not be scheduled:',update.update_id,failureCode(error));});
+            const pool=update.callback_query?telegramCallbackWorkers:telegramWorkers;
+            pool.submit(user,()=>executeTelegramJob(update)).catch(error=>{operations.fail('telegramWorker',error);console.error('Telegram worker could not be scheduled:',update.update_id,failureCode(error));});
           } else {
             console.log('Telegram update already recorded:',update.update_id,'actor:',user);
           }
@@ -1740,7 +1746,7 @@ async function pollTelegram() {
         retryDelayMs = Math.min(60000, retryDelayMs * 2);
       }
     }
-  } finally {await telegramWorkers.drain();}
+  } finally {await Promise.all([telegramWorkers.drain(),telegramCallbackWorkers.drain()]);}
 }
 
 function jumiaPhoto(value) {
