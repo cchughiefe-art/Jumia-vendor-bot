@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID, createHash } from 'node:crypto';
+import { PDFDocument } from 'pdf-lib';
 import { orderQueuePages, orderMightBelong } from './orders.js';
 
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -36,22 +37,22 @@ export class AutoFulfillment {
       'Quantity: '+(item.quantity??1),
       'Paid price: '+(item.paidPriceLocal??item.paidPrice??'Not provided')
     ].join('\n'));
-    await this.t.telegram('sendMessage',{chat_id:job.owner,text:'🛒 New Jumia order #'+job.number+'\nShop: '+shop.name+'\n\n'+lines.join('\n\n')+'\n\nAutomatic fulfilment is checking the saved hub. Please physically pack the goods and deliver them to the hub.'});
-    const sent=new Set();
+    const caption=('🛒 New Jumia order #'+job.number+'\nShop: '+shop.name+'\n\n'+lines.join('\n\n')+'\n\nAutomatic fulfilment is checking the saved hub. Please physically pack the goods and deliver them to the hub.').slice(0,1000);
+    let photo;
     for(const item of items){
       const raw=item.product?.imageUrl;
       if(typeof raw!=='string')continue;
       let url;try{url=new URL(raw);}catch{continue;}
-      if(url.protocol!=='https:'||url.username||url.password||url.port||!/(?:^|\.)jumia\.is$/i.test(url.hostname)||sent.has(url.href))continue;
-      sent.add(url.href);
-      await this.t.telegram('sendPhoto',{chat_id:job.owner,photo:url.href,caption:[item.product?.name,item.product?.variation,item.product?.sellerSku].filter(Boolean).join(' · ').slice(0,900)});
+      if(url.protocol==='https:'&&!url.username&&!url.password&&!url.port&&/(?:^|\.)jumia\.is$/i.test(url.hostname)){photo=url.href;break;}
     }
+    if(photo)await this.t.telegram('sendPhoto',{chat_id:job.owner,photo,caption});
+    else await this.t.telegram('sendMessage',{chat_id:job.owner,text:caption});
   }
-  async sendTelegramLabel(job,shop,config,label,cached) {
+  async sendTelegramLabels(job,shop,config,labels,pdf) {
     const form=new FormData();
     form.append('chat_id',String(job.owner));
-    form.append('document',new Blob([Buffer.from(cached.pdf,'base64')],{type:'application/pdf'}),String(label.tracking).replace(/[^a-z0-9_-]/gi,'').slice(0,80)+'-shipping-label.pdf');
-    form.append('caption',(shop.name+'\nOrder '+job.number+' · Ready to Ship\nHub: '+config.hub.name+'\nTracking: '+label.tracking+'\nPack the goods and take them to this hub.').slice(0,1000));
+    form.append('document',new Blob([pdf],{type:'application/pdf'}),String(job.number).replace(/[^a-z0-9_-]/gi,'').slice(0,80)+'-shipping-labels.pdf');
+    form.append('caption',(shop.name+'\nOrder '+job.number+' · Ready to Ship\nHub: '+config.hub.name+'\nTracking: '+labels.map(label=>label.tracking).join(', ')+'\nPack the goods and take them to this hub.').slice(0,1000));
     await this.t.telegram('sendDocument',form);
   }
   configured(shop,config=this.store.get('autoFulfillment:'+shop.id)) {
@@ -191,7 +192,7 @@ export class AutoFulfillment {
   alertSent(shopId,orderId,jid,photos=[]) {
     const job=this.store.get(this.key(shopId,orderId));
     if(!job||job.jid!==jid||terminal.has(job.phase))return;
-    job.alertSent=true;job.photos=[...new Set(photos.map(p=>p.photo))];this.save(job);
+    job.alertSent=true;job.photos=[...new Set(photos.map(p=>p.photo))];job.sentPhotos=[...new Set([...(job.sentPhotos||[]),...job.photos])];this.save(job);
   }
   photoSent(photo,failed=false) {
     if(!photo.orderId||!photo.shopId)return;
@@ -329,17 +330,31 @@ export class AutoFulfillment {
         });
         this.store.transaction(()=>{this.store.set(this.labelsKey(job),prepared);job.labels=prepared.map(({tracking,sent})=>({tracking,sent}));this.save(job);});
       }
-      for(const label of job.labels){
-        if(label.sent)continue;
+      const pendingLabels=job.labels.filter(label=>!label.sent);
+      if(pendingLabels.length){
         this.access(job);
         const fresh=await read();
-        if(fresh.length!==job.ids.length||fresh.some(i=>!job.ids.includes(i.id)||i.status!=='READY_TO_SHIP')||!fresh.some(i=>i.trackingNumber===label.tracking))return this.review(job,'Order or package status changed before sending the label.');
+        if(fresh.length!==job.ids.length||fresh.some(i=>!job.ids.includes(i.id)||i.status!=='READY_TO_SHIP')||pendingLabels.some(label=>!fresh.some(i=>i.trackingNumber===label.tracking)))return this.review(job,'Order or package status changed before sending the labels.');
+        const saved=this.store.get(this.labelsKey(job))||[];
+        const merged=await PDFDocument.create();
+        for(const label of pendingLabels){
+          const cached=saved.find(entry=>entry.tracking===label.tracking);
+          if(!cached?.pdf)throw Error('Saved label is unavailable. Open Orders to download it manually.');
+          const source=await PDFDocument.load(Buffer.from(cached.pdf,'base64'));
+          const pages=await merged.copyPages(source,source.getPageIndices());
+          for(const page of pages)merged.addPage(page);
+        }
+        const pdf=Buffer.from(await merged.save());
+        if(pdf.length>20_000_000)throw Error('Combined shipping labels exceed the WhatsApp document size limit. Download labels individually from Orders.');
         this.access(job);
-        const cached=this.store.get(this.labelsKey(job))?.find(l=>l.tracking===label.tracking);
-        if(!cached?.pdf)throw Error('Saved label is unavailable. Open Orders to download it manually.');
-        if(this.isTelegramDestination(job.jid))await this.sendTelegramLabel(job,shop,config,label,cached);else await this.t.wa.sendDocument(Buffer.from(cached.pdf,'base64'),String(label.tracking).replace(/[^a-z0-9_-]/gi,'').slice(0,80)+'-shipping-label.pdf',shop.name+'\nOrder '+job.number+' · Ready to Ship\nHub: '+config.hub.name+'\nTracking: '+label.tracking+'\nPack the goods and take them to this hub.',job.jid);
+        if(this.isTelegramDestination(job.jid))await this.sendTelegramLabels(job,shop,config,pendingLabels,pdf);
+        else await this.t.wa.sendDocument(pdf,String(job.number).replace(/[^a-z0-9_-]/gi,'').slice(0,80)+'-shipping-labels.pdf',
+          shop.name+'\nOrder '+job.number+' · Ready to Ship\nHub: '+config.hub.name+'\nTracking: '+pendingLabels.map(label=>label.tracking).join(', ')+'\nPack the goods and take them to this hub.',job.jid);
         this.access(job);
-        this.store.transaction(()=>{label.sent=true;this.save(job);const remaining=(this.store.get(this.labelsKey(job))||[]).filter(l=>l.tracking!==label.tracking);if(remaining.length)this.store.set(this.labelsKey(job),remaining);else this.store.remove(this.labelsKey(job));});
+        this.store.transaction(()=>{
+          for(const label of pendingLabels)label.sent=true;
+          this.save(job);this.store.remove(this.labelsKey(job));
+        });
       }
       job.phase='done';delete job.labels;this.store.remove(this.labelsKey(job));this.save(job);this.t.record(job.owner,job.shopId,'Automatic Ready to Ship and shipping labels',job.number);
     }
