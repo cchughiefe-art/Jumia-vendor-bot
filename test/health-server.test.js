@@ -23,7 +23,7 @@ test('health server exposes liveness and readiness without exposing operations',
   assert.equal(ready.status, 503);
   const unauthorized = await fetch(base + '/ops');
   assert.equal(unauthorized.status, 401);
-  const authorized = await fetch(base + '/ops', { headers: { authorization: 'Bearer secret' } });
+  const authorized = await fetch(base + '/ops', { headers: { authorization: 'Bearer test-operations-token-that-is-at-least-32-chars' } });
   assert.equal(authorized.status, 200);
   assert.deepEqual(await authorized.json(), { private: true });
 });
