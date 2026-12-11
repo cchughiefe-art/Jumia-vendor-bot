@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createStockWatchService } from '../src/catalog/stock-watches.js';
 
-function setup({ batchSize = 1, stock = 2 } = {}) {
+function setup({ batchSize = 1, stock = 2, now = () => Date.now() } = {}) {
   const values = new Map();
   const messages = [];
   const pages = [
@@ -32,6 +32,7 @@ function setup({ batchSize = 1, stock = 2 } = {}) {
     getApi: () => shopApi,
     readCatalogStock: async () => stock,
     batchSize,
+    now,
     reply: async (...args) => messages.push(args),
     owner: '123',
     dashboard: []
@@ -112,4 +113,23 @@ test('failed stock lookup keeps the current SKU cursor for retry', async () => {
   await service.scanCatalog();
   assert.equal(values.has('stockCatalogCursor:shop-1'), false);
   assert.equal(attempts, 2);
+});
+
+test('completed catalogue scan becomes eligible again after 24 hours', async () => {
+  let clock = 1000000;
+  const { service, getPageCalls, values } = setup({
+    batchSize: 2,
+    stock: 20,
+    now: () => clock
+  });
+  await service.scanCatalog();
+  await service.scanCatalog();
+  const callsAtCompletion = getPageCalls();
+  clock += 86400000 - 1;
+  await service.scanCatalog();
+  assert.equal(getPageCalls(), callsAtCompletion);
+  clock += 1;
+  await service.scanCatalog();
+  assert.equal(getPageCalls(), callsAtCompletion + 1);
+  assert.equal(values.has('stockCatalogCursor:shop-1'), false);
 });
