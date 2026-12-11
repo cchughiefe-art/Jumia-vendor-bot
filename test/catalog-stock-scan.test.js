@@ -125,3 +125,25 @@ test('completed catalogue scan becomes eligible again after 24 hours', async () 
   assert.equal(getPageCalls(), callsAtCompletion + 1);
   assert.equal(values.has('stockCatalogCursor:shop-1'), false);
 });
+
+test('unavailable global stock does not advance the SKU cursor', async () => {
+  const values = new Map();
+  const shop = { id: 'shop-1', owner: '123', credentialKey: 'credential' };
+  const service = createStockCatalogScanner({
+    store: {
+      get: key => values.get(key),
+      set: (key, value) => values.set(key, value),
+      remove: key => values.delete(key)
+    },
+    shops: () => [shop],
+    getApi: () => ({ productsPage: async () => ({ products: [{ variations: [
+      { id: 'v1', sellerSku: 'SKU-1' }
+    ] }] }) }),
+    readStock: async () => undefined,
+    batchSize: 1,
+    reply: async () => {}
+  });
+  await service.scan();
+  assert.deepEqual(values.get('stockCatalogCursor:shop-1'), { token: undefined, index: 0 });
+  assert.equal(values.has('stockCatalogItem:shop-1:SKU-1'), false);
+});
