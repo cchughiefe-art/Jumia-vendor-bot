@@ -18,6 +18,8 @@
 - Extracted Telegram profile publication and readback verification into `src/telegram/profile.js`.
 - Extracted the AES-256-GCM persistence codec into `src/persistence/data-crypto.js`; the SQLite store now delegates value encryption/decryption to this module without changing the database schema or ciphertext format.
 - Added codec tests for UTF-8 round trips, tamper detection, wrong keys and truncated ciphertext, and included the module in syntax checks.
+- Extracted order-status normalization, status labels and shipment-history presentation into `src/orders/status.js`; the existing shipment observer re-exports the helpers to preserve its current public interface.
+- Added focused tests for cancellation normalization, status labels, tracking-number deduplication and shipment-history output.
 
 ### Verification status
 - Repository changes are committed to the rebuild branch.
