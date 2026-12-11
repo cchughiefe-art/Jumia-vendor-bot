@@ -611,7 +611,7 @@ function harness(t, realLimiter = false) {
   vm.runInContext(source + `\nglobalThis.audit = {
     store, api, wa, c, stop: telegramStop, pollTelegram, processTelegramUpdate, configureAccountAlerts,
     configureSellerAlerts, scanSellerAlerts, deliverSellerNotifications, deliverOrderPhotos, deliverOrderNotices,
-    sellerDashboard, recoverWriteFeeds, deliverTelegramReplies, scanShipmentWatches, sellerStockDrafts, sellerOrderLinks, sellerShopApi, handleFulfillment, handleStock, stockState:()=>stockFlow,
+    sellerDashboard, recoverWriteFeeds, deliverTelegramReplies, scanShipmentWatches, sellerStockDrafts, sellerOrderLinks, sellerShopApi, handleFulfillment, handleStock, stockState:()=>stockUpdateFlow.snapshot(),
     fulfillmentSessions, sendWhatsAppNotice, itemMoney, sellerTools, cancellationAlerts, telegramReply, navigationContext, telegramPanels
   };`, context);
   const app = context.audit;
