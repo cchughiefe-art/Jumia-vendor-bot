@@ -1,8 +1,10 @@
 import { PDFDocument, PageSizes, degrees } from 'pdf-lib';
 
 export async function arrangeLabels(labels, layout = 'center') {
-  const count = layout === 'center' ? 1 : Number(layout);
-  if (!Number.isInteger(count) || count < 1 || count > 4 || !labels.length || labels.length > 80) throw new Error('Choose between one and four labels per A4 page.');
+  const count = layout === 'center' ? 1 : layout === 'pair' ? 2 : layout === 'grid' ? 4 : Number(layout);
+  if (!Number.isInteger(count) || count < 1 || count > 4) throw new Error('Choose between one and four labels per A4 page.');
+  if (!Array.isArray(labels) || !labels.length) throw new Error('At least one shipping label is required.');
+  if (labels.length > 80) throw new Error('A maximum of eighty labels can be arranged at once.');
   const output = await PDFDocument.create();
   const columns = count <= 2 ? 1 : 2, rows = Math.ceil(count / columns);
   let target, index = 0;
