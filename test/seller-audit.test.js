@@ -64,6 +64,7 @@ test('new-order discovery delivers WhatsApp details and image before automatic e
   await sellerTools.autoFulfillment.tick();assert.equal(status,'READY_TO_SHIP');assert.equal(document.length,1);assert.equal(document[0][3],jid);
   assert.equal(store.get('autoJob:'+shopA+':'+orderId).phase,'done');assert.equal(sellerTools.billing.balance(user).used,0);
   await h.app.scanSellerAlerts();await sellerTools.autoFulfillment.tick();assert.equal(h.calls.filter(c=>c.url.pathname==='/orders/pack').length,1);assert.equal(document.length,1);
+  assert.equal(h.sent.filter(m=>m.photo).length,1);assert.equal(h.sent.filter(m=>m.text).length,1);
 });
 
 test('Telegram photo updates attach a private invoice receipt and only its owner or platform owner can view it',async t=>{
