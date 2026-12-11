@@ -15,6 +15,7 @@
 - Extracted the operations health HTTP adapter into `src/app/health-server.js` with live/readiness/authentication tests.
 - Extracted Telegram HTTP transport, error normalization and 429 backoff into `src/telegram/client.js` with focused transport tests.
 - Extracted recurring job registration into `src/app/background-services.js`, preserving Telegram and legacy polling modes, WhatsApp-offline guards and per-service health reporting.
+- Extracted Telegram profile publication and readback verification into `src/telegram/profile.js`.
 
 ### Verification status
 - Repository changes are committed to the rebuild branch.
