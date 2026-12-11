@@ -426,13 +426,14 @@ export async function main() {
   };
   process.on("SIGTERM", shutdown);
   process.on("SIGINT", shutdown);
-  if (!current || (await releaseCompatible(root, releasePath(current)))) {
+  if (current && (await releaseCompatible(root, releasePath(current)))) {
     await waitForLease(root);
     launch(current);
-  } else
+  } else if (current) {
     console.error(
       "Stored release cannot read this database; waiting for a compatible update",
     );
+  }
   console.log(
     `GitHub automatic updates enabled; checking every ${seconds} seconds.`,
   );
@@ -453,6 +454,17 @@ export async function main() {
   },15000);
   await check();
   if (stopped) return;
+  // On first boot, stage and verify the current main commit before starting it.
+  // If GitHub is temporarily unavailable, fall back only to the locally installed
+  // release after confirming that it can read the current database schema.
+  if (!child) {
+    if (await releaseCompatible(root, root)) {
+      await waitForLease(root);
+      launch(null);
+    } else {
+      throw Error("No schema-compatible application release is available");
+    }
+  }
   timer = setInterval(async () => {
     await check();
     if (
