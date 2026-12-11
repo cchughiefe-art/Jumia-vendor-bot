@@ -42,7 +42,7 @@ const menuCallback=(action,messageId=70,update=1,who=user)=>({update_id:update,c
 test('new-order discovery delivers WhatsApp details and image before automatic exact-hub fulfilment and PDF',async t=>{
   const h=harness(t);h.connect(shopA,'Pilot shop');const {store,sellerTools,wa}=h.app;
   const jid='2348111111111@s.whatsapp.net';let status='PENDING',tracking;
-  const enabledAt=Date.now()-1000,createdAt=new Date().toISOString(),pdf=Buffer.from('%PDF-1.4\nShipping fixture').toString('base64');
+  const enabledAt=Date.now()-1000,createdAt=new Date().toISOString(),pdfDoc=await PDFDocument.create();pdfDoc.addPage();const pdf=Buffer.from(await pdfDoc.save()).toString('base64');
   sellerTools.billing.grantFreePilot(owner,user);
   store.set('sellerAlert:account:'+user,{jid});store.set('sellerAlert:'+shopA,{jid});
   store.set('dropoff:'+shopA,{id:providerId,name:'Alaba'});
