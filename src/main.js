@@ -146,7 +146,6 @@ async function telegramReply(chat, text, buttons) {
 }
 
 
-let stockFlow;
 const stockOwner = 'telegram-stock:' + telegramOwner;
 const startMenu = [
   [{ text: '📦 Pending orders', callback_data: 'orders:pending' },
