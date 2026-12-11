@@ -253,6 +253,11 @@ export class Jumia {
       "orders",
     );
   }
+  productsPage(query = {}) {
+    return this.request("/catalog/products", {
+      query: { shopId: this.c.shopId, size: 100, ...query },
+    });
+  }
   products(query = {}) {
     return this.pages(
       "/catalog/products",

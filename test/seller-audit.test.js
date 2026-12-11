@@ -13,6 +13,40 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { spawnSync } from 'node:child_process';
 import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { createRuntimeConfig, readInteger } from '../src/config/environment.js';
+import { startHealthServer } from '../src/app/health-server.js';
+import { createTelegramClient } from '../src/telegram/client.js';
+import { createSellerShopClient } from '../src/jumia/seller-shop-client.js';
+import { createTelegramReplyDelivery } from '../src/telegram/reply-delivery.js';
+import { createFeedActivity } from '../src/telegram/feed-activity.js';
+import { createFeedUi } from '../src/telegram/feed-ui.js';
+import { createStockWatchService } from '../src/catalog/stock-watches.js';
+import { createStockCatalogScanner } from '../src/catalog/stock-catalog-scanner.js';
+import { createStockUpdateFlow } from '../src/catalog/stock-update-flow.js';
+import { fulfillmentItems, availableProviders, pendingUnpacked } from '../src/orders/fulfillment-selection.js';
+import { createShippingLabelSender } from '../src/telegram/shipping-label.js';
+import { createSellerAlertConfigurator } from '../src/notifications/seller-alert-configuration.js';
+import { createOrderAlertStatus } from '../src/notifications/order-alert-status.js';
+import { createSellerNotificationDelivery } from '../src/notifications/seller-notification-delivery.js';
+import { createSellerOrderDiscovery } from '../src/notifications/seller-order-discovery.js';
+import { createSellerDashboard } from '../src/orders/seller-dashboard.js';
+import { createOutboxDelivery } from '../src/notifications/outbox-delivery.js';
+import { createTelegramPollingService } from '../src/telegram/polling.js';
+import { createTelegramUpdateRouter } from '../src/telegram/update-router.js';
+import { createOrderImageDelivery } from '../src/telegram/order-images.js';
+import { createWriteFeedRecovery } from '../src/orders/write-feed-recovery.js';
+import { buildSellerOrderScanQueries } from '../src/orders/order-scan-queries.js';
+import { createOrderBrowser } from '../src/orders/order-browser.js';
+import { createFulfillmentUi } from '../src/orders/fulfillment-ui.js';
+import { createFulfillmentHandler } from '../src/orders/fulfillment-handler.js';
+import { registerBackgroundServices } from '../src/app/background-services.js';
+import { publishTelegramProfile } from '../src/telegram/profile.js';
+import { createDashboardRefreshScheduler } from '../src/telegram/dashboard-refresh.js';
+import { readGlobalStock, stockLabel, stockWatchTransition } from '../src/catalog/stock.js';
+import { jumiaPhoto, catalogPhoto, money, itemMoney } from '../src/catalog/presentation.js';
+import { createTelegramUpdateProcessor } from '../src/telegram/update-context.js';
+import { createWhatsAppOrderAlert } from '../src/notifications/whatsapp-order-alert.js';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { randomUUID, randomInt, randomBytes, createHash } from 'node:crypto';
@@ -536,7 +570,7 @@ function harness(t, realLimiter = false) {
   const dir = mkdtempSync(join(tmpdir(), 'jumia-audit-'));
   const sent = [], replies = [], calls = [], logs = [];
   let handler = async () => Response.json({});
-  let context;
+  let context, pendingUpdates;
   let failTelegram = false,editError,realIds=false,nextMessageId=900;
   const fetcher = async (url, options = {}) => {
     const value = String(url);
@@ -548,7 +582,9 @@ function harness(t, realLimiter = false) {
       if(method==='editMessageText'&&editError)return Response.json({ok:false,description:editError.description},{status:editError.status});
       if (method === 'getUpdates') {
         context.audit.stop.abort();
-        return Response.json({ ok: true, result: [] });
+        const result = pendingUpdates || [];
+        pendingUpdates = undefined;
+        return Response.json({ ok: true, result });
       }
       return Response.json({ ok: true, result: method==='sendMessage'&&realIds?{message_id:nextMessageId++}:true });
     }
@@ -566,7 +602,7 @@ function harness(t, realLimiter = false) {
     async sendPhoto(photo, caption, jid = '2348000000000@s.whatsapp.net') { sent.push({ photo, caption, jid }); }
   }
   context = vm.createContext({
-    BulkFulfillment, CancellationAlerts, TelegramPanels, editFailure, AsyncLocalStorage, Navigation, orderMightBelong, verifiedOrder, orderQueuePages, uploadSnapshot, TenantExecutor, Supervisor, shipmentStatuses, observeShipment, shipmentDetails, Operations, failureCode, authorizeOperations, verifiedBackup, Store, Jumia: Client, Commands, Monitor, createOnboarding, VendorProgress, SellerTools, importLegacyVendors, randomUUID, randomInt, createHash,
+    BulkFulfillment, CancellationAlerts, TelegramPanels, editFailure, AsyncLocalStorage, Navigation, createRuntimeConfig, readInteger, createServer, startHealthServer, createTelegramClient: options => createTelegramClient({ ...options, fetchImpl: fetcher }), createSellerShopClient, createTelegramReplyDelivery, createFeedActivity, createFeedUi, createStockWatchService, createStockCatalogScanner, createStockUpdateFlow, fulfillmentItems, availableProviders, pendingUnpacked, createShippingLabelSender, createSellerAlertConfigurator, createOrderAlertStatus, createSellerNotificationDelivery, createSellerOrderDiscovery, createSellerDashboard, createOutboxDelivery, createTelegramPollingService, createTelegramUpdateRouter, createOrderImageDelivery, createWriteFeedRecovery, buildSellerOrderScanQueries, createOrderBrowser, createFulfillmentUi, createFulfillmentHandler, registerBackgroundServices, publishTelegramProfile, createDashboardRefreshScheduler, readGlobalStock, stockLabel, stockWatchTransition, jumiaPhoto, catalogPhoto, money, itemMoney, createTelegramUpdateProcessor, createWhatsAppOrderAlert, orderMightBelong, verifiedOrder, orderQueuePages, uploadSnapshot, TenantExecutor, Supervisor, shipmentStatuses, observeShipment, shipmentDetails, Operations, failureCode, authorizeOperations, verifiedBackup, Store, Jumia: Client, Commands, Monitor, createOnboarding, VendorProgress, SellerTools, importLegacyVendors, randomUUID, randomInt, createHash,
     resolve, apiDate, URL, Buffer, FormData, Blob, AbortSignal, AbortController,
     fetch: fetcher, delay: async () => {}, WhatsApp: WA,
     console: { error: (...args) => logs.push(args), log: () => {} },
@@ -577,7 +613,7 @@ function harness(t, realLimiter = false) {
   vm.runInContext(source + `\nglobalThis.audit = {
     store, api, wa, c, stop: telegramStop, pollTelegram, processTelegramUpdate, configureAccountAlerts,
     configureSellerAlerts, scanSellerAlerts, deliverSellerNotifications, deliverOrderPhotos, deliverOrderNotices,
-    sellerDashboard, recoverWriteFeeds, deliverTelegramReplies, scanShipmentWatches, sellerStockDrafts, sellerOrderLinks, sellerShopApi, handleFulfillment, handleStock, stockState:()=>stockFlow,
+    sellerDashboard, recoverWriteFeeds, deliverTelegramReplies, scanShipmentWatches, sellerStockDrafts, sellerOrderLinks, sellerShopApi, handleFulfillment, handleStock, stockState:()=>stockUpdateFlow.snapshot(),
     fulfillmentSessions, sendWhatsAppNotice, itemMoney, sellerTools, cancellationAlerts, telegramReply, navigationContext, telegramPanels
   };`, context);
   const app = context.audit;
@@ -592,22 +628,15 @@ function harness(t, realLimiter = false) {
   }
   async function dispatch(messages) {
     let update = 1;
-    const updates = messages.map(entry => {
+    pendingUpdates = messages.map(entry => {
       const id = entry.user || user;
       const message = { from: { id }, chat: { id, type: 'private' }, text: entry.text, message_id: update };
       return { update_id: update++, ...(entry.action
         ? { callback_query: { from: { id }, id: String(update), data: entry.action, message } }
         : { message }) };
     });
-    const actual = context.fetch;
-    let delivered = false;
-    context.fetch = async (url, options) => {
-      if (String(url).endsWith('/getUpdates') && !delivered) {
-        delivered = true;
-        return Response.json({ ok: true, result: updates });
-      }
-      return actual(url, options);
-    };
+    // createTelegramClient receives the injected fetcher directly. Supply the
+    // one-shot fixture through that fetcher, rather than replacing global fetch.
     await app.pollTelegram();
   }
   return { app, connect, sent, replies, calls, logs, dispatch, dir, realMessageIds:()=>{realIds=true;},editError:(description,status=400)=>{editError=description?{description,status}:undefined;},failTelegram: () => { failTelegram = true; }, recoverTelegram: () => { failTelegram = false; }, setHandler: fn => { handler = fn; } };
