@@ -58,3 +58,13 @@
 3. Extract order lifecycle and billing invariants into pure domain modules.
 4. Move Jumia side effects behind application use cases and durable operation records.
 5. Rebuild workers and Telegram/WhatsApp interfaces over those use cases.
+
+
+## Seller alert configuration extraction
+
+- Extracted WhatsApp seller-alert destination setup, verification-code issuance, verification, rate limiting, disable flow, and account-to-shop propagation into `src/notifications/seller-alert-configuration.js`.
+- `src/main.js` now constructs the service with injected store, WhatsApp sender, Telegram reply, vendor progress, owner, and membership lookup dependencies.
+- Added focused tests for phone validation, verification, account-level propagation, disabling, and vendor-progress reporting in `test/seller-alert-configuration.test.js`.
+- Added syntax checks for the new service and test file.
+- Existing alert scan and delivery loops remain in place; this extraction changes ownership of configuration logic only.
+- CI has not yet reported a run for the latest branch head. No production merge, deployment, database migration, or WhatsApp session change.
