@@ -24,6 +24,7 @@ import { readGlobalStock, stockLabel, stockWatchTransition } from '../src/catalo
 import { jumiaPhoto, catalogPhoto, money, itemMoney } from '../src/catalog/presentation.js';
 import { networkFailureCode } from '../src/shared/errors.js';
 import { createTelegramUpdateProcessor } from '../src/telegram/update-context.js';
+import { createWhatsAppOrderAlert } from '../src/notifications/whatsapp-order-alert.js';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { randomUUID, randomInt, randomBytes, createHash } from 'node:crypto';
@@ -577,7 +578,7 @@ function harness(t, realLimiter = false) {
     async sendPhoto(photo, caption, jid = '2348000000000@s.whatsapp.net') { sent.push({ photo, caption, jid }); }
   }
   context = vm.createContext({
-    BulkFulfillment, CancellationAlerts, TelegramPanels, editFailure, AsyncLocalStorage, Navigation, createRuntimeConfig, readInteger, createServer, startHealthServer, createTelegramClient, registerBackgroundServices, publishTelegramProfile, createDashboardRefreshScheduler, readGlobalStock, stockLabel, stockWatchTransition, jumiaPhoto, catalogPhoto, money, itemMoney, networkFailureCode, createTelegramUpdateProcessor, orderMightBelong, verifiedOrder, orderQueuePages, uploadSnapshot, TenantExecutor, Supervisor, shipmentStatuses, observeShipment, shipmentDetails, Operations, failureCode, authorizeOperations, verifiedBackup, Store, Jumia: Client, Commands, Monitor, createOnboarding, VendorProgress, SellerTools, importLegacyVendors, randomUUID, randomInt, createHash,
+    BulkFulfillment, CancellationAlerts, TelegramPanels, editFailure, AsyncLocalStorage, Navigation, createRuntimeConfig, readInteger, createServer, startHealthServer, createTelegramClient, registerBackgroundServices, publishTelegramProfile, createDashboardRefreshScheduler, readGlobalStock, stockLabel, stockWatchTransition, jumiaPhoto, catalogPhoto, money, itemMoney, networkFailureCode, createTelegramUpdateProcessor, createWhatsAppOrderAlert, orderMightBelong, verifiedOrder, orderQueuePages, uploadSnapshot, TenantExecutor, Supervisor, shipmentStatuses, observeShipment, shipmentDetails, Operations, failureCode, authorizeOperations, verifiedBackup, Store, Jumia: Client, Commands, Monitor, createOnboarding, VendorProgress, SellerTools, importLegacyVendors, randomUUID, randomInt, createHash,
     resolve, apiDate, URL, Buffer, FormData, Blob, AbortSignal, AbortController,
     fetch: fetcher, delay: async () => {}, WhatsApp: WA,
     console: { error: (...args) => logs.push(args), log: () => {} },
