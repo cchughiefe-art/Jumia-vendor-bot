@@ -1711,6 +1711,8 @@ async function pollTelegram() {
           const user=String((update.callback_query?.from||message?.from)?.id);
           if(message?.text?.trim()==='/start') console.log('Telegram /start received; owner match:',user===telegramOwner,'private chat:',message.chat?.type==='private');
           if(message?.chat?.type!=='private'||String(message.chat.id)!==user){offset=update.update_id+1;store.set('telegramOffset',offset);continue;}
+          // Acknowledge button taps at intake, before the per-user worker can be delayed by Jumia/API work.
+          if(update.callback_query) await telegram('answerCallbackQuery',{callback_query_id:update.callback_query.id}).catch(()=>{});
           if(telegramWorkers.pending.length>=190) {await telegramWorkers.drain();}
           let saved=update;
           if(/^\/credentials(?:\s|$)/.test(message.text||'')) {
