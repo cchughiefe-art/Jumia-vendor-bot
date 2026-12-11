@@ -1,3 +1,4 @@
+import { readDigits, readInteger } from './config/environment.js';
 import {serviceHealth, OwnerIncidents} from './reliability.js';
 import {buildRecoveryBundle, restoreRecoveryBundle, sendRecoveryToTelegram} from './recovery-bundle.js';
 import {readFile, writeFile, rm} from 'node:fs/promises';
@@ -36,15 +37,15 @@ function number(name, fallback, min, max) { const n = Number(process.env[name] |
 let importedOwnerCredential;
 let legacyImportError;
 const c = {
-  ownerPhone: digits('OWNER_PHONE'), ownerLid: digits('OWNER_LID'), pairingPhone: digits('PAIRING_PHONE'),
+  ownerPhone: readDigits(process.env, 'OWNER_PHONE'), ownerLid: readDigits(process.env, 'OWNER_LID'), pairingPhone: readDigits(process.env, 'PAIRING_PHONE'),
   get clientId() { return process.env.JUMIA_CLIENT_ID || importedOwnerCredential?.clientId; },
   clientSecret: process.env.JUMIA_CLIENT_SECRET,
   get refreshToken() { return process.env.JUMIA_REFRESH_TOKEN || importedOwnerCredential?.refreshToken; },
   country: process.env.JUMIA_COUNTRY || 'NG',
   businessClient: process.env.JUMIA_BUSINESS_CLIENT || 'jumia-ng', shopId: process.env.JUMIA_SHOP_ID || '',
   orderTimeZone: process.env.JUMIA_ORDER_TIMEZONE,
-  pollSeconds: number('POLL_SECONDS', 30, 15, 3600), lookbackDays: number('ORDER_LOOKBACK_DAYS', 7, 1, 89),
-  autoFulfillmentWorkers: number('AUTO_FULFILLMENT_WORKERS', 4, 1, 8),
+  pollSeconds: readInteger(process.env, 'POLL_SECONDS', 30, 15, 3600), lookbackDays: readInteger(process.env, 'ORDER_LOOKBACK_DAYS', 7, 1, 89),
+  autoFulfillmentWorkers: readInteger(process.env, 'AUTO_FULFILLMENT_WORKERS', 4, 1, 8),
   allowPrice: process.env.ALLOW_PRICE_WRITES === 'true', allowActivation: process.env.ALLOW_ACTIVATION === 'true'
 };
 const store = new Store(resolve(process.env.DATA_DIR || './data'), process.env.DATA_KEY || '');
