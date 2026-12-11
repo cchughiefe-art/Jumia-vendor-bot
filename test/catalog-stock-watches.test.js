@@ -35,12 +35,12 @@ test('watch registration rejects malformed thresholds without contacting Jumia',
   assert.deepEqual(values.get('stockWatches'), []);
 });
 
-test('watch registration validates thresholds and enforces the twenty-SKU limit', async () => {
-  const full = Array.from({ length: 20 }, (_, i) => ({ sku: 'S' + i, id: 'v' + i, threshold: 1 }));
+test('watch registration has no fixed SKU cap', async () => {
+  const full = Array.from({ length: 250 }, (_, i) => ({ sku: 'S' + i, id: 'v' + i, threshold: 1 }));
   const { service, messages, values } = harness({ watches: full });
   await service.watch('123', 'NEW', '1');
-  assert.match(messages[0][1], /Up to 20 SKUs/);
-  assert.equal(values.get('stockWatches').length, 20);
+  assert.match(messages[0][1], /Watching NEW/);
+  assert.equal(values.get('stockWatches').length, 251);
 });
 
 test('turning a watch off removes only the selected SKU', async () => {
