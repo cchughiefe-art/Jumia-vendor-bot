@@ -1,0 +1,23 @@
+# Modular Rebuild Execution Log
+
+## 2026-12-11
+
+### Completed
+- Created the isolated `rebuild/modular-foundation` branch from the production line.
+- Added the architecture, compatibility, safety and cutover plan in `docs/MODULAR-REBUILD.md`.
+- Extracted environment parsing from the monolithic startup module into the pure `src/config/environment.js` module.
+- Updated `src/main.js` to consume the configuration helpers instead of owning the parsing implementation.
+- Added focused unit tests in `test/config-environment.test.js`.
+- Added the new config module to the syntax-check script.
+
+### Verification status
+- Repository changes are committed to the rebuild branch.
+- A GitHub Actions run has not yet been returned for the current branch head. Do not treat this milestone as CI-verified or production-ready.
+- Production `main`, the Nevox updater, the live database and the WhatsApp session have not been changed by this rebuild work.
+
+### Next extraction sequence
+1. Map startup composition and split dependency wiring from process lifecycle.
+2. Define repository contracts and isolate SQLite access.
+3. Extract order lifecycle and billing invariants into pure domain modules.
+4. Move Jumia side effects behind application use cases and durable operation records.
+5. Rebuild workers and Telegram/WhatsApp interfaces over those use cases.
