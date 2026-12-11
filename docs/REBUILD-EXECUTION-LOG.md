@@ -250,3 +250,13 @@
 - The draft pull request remains open and unmerged. Production `main`, the production database, and the WhatsApp session remain untouched.
 - Passing CI verifies the current automated suite, not production parity or deployment readiness.
 - Next work: compare every externally visible production workflow against the modular branch, then continue extracting remaining domain/application responsibilities without changing their contracts. Prioritize billing reconciliation and admin controls, vendor growth/campaigns, Jumia hub eligibility and fulfillment, and the full order lifecycle/notification path. Add integration tests for any uncovered production behavior before considering promotion.
+
+
+## Persistence schema boundary extraction
+
+- Moved SQLite table/index creation, schema-version validation, and the active-worker migration guard into `src/persistence/schema.js`.
+- Kept the current schema version, table names, columns, indexes, WAL/synchronous settings, snapshot bypass, and downgrade/migration error messages unchanged.
+- `Store` now delegates schema initialization to the persistence module; encrypted legacy outbox conversion remains in the Store transaction and is not changed by this extraction.
+- Added isolated in-memory SQLite tests for version-one migration, preservation of existing records, newer-schema downgrade refusal, active-worker protection, snapshot migration, and invalid dependencies.
+- Added the new source and test to the explicit syntax-check script.
+- Verification is pending on the latest branch head. No production database has been opened or migrated by this change.
