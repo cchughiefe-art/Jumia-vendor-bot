@@ -4,6 +4,7 @@ import { eraseSeller } from './privacy.js';
 import { ProductManager } from './product-manager.js';
 import { randomBytes, randomUUID, createHash } from 'node:crypto';
 import { arrangeLabels } from './label-layouts.js';
+import { activeSavedLabels, SAVED_LABEL_TTL_MS } from './saved-labels.js';
 import { readyLabelSheet } from './ready-labels.js';
 import { apiDate } from './jumia.js';
 import { Billing, freeTrialOrders } from './billing.js';
@@ -321,11 +322,11 @@ export class SellerTools {
   }
   async offerLabel(chat, label, shopId) {
     const user = String(chat), now = Date.now();
-    const labels = (this.store.get('labelSheet:' + user) || []).filter(entry => entry.expires > now && entry.number !== label.trackingNumber);
+    const labels = activeSavedLabels(this.store.get('labelSheet:' + user), now).filter(entry => entry.number !== label.trackingNumber);
     const total = labels.reduce((n, entry) => n + entry.pdf.length, 0) + label.label.length;
     if (label.label.length > 24_000_000 || total > 32_000_000) return this.reply(chat, 'The original label was sent. Clear the label sheet before adding more.', [row('Label sheet', 'labels'), home]);
     if (!shopId) throw new Error('A shop reference is required for saved labels.');
-    const id = token(); labels.push({ id, shopId, pdf: label.label, number: label.trackingNumber, expires: now + 1800000, selected: false });
+    const id = token(); labels.push({ id, shopId, pdf: label.label, number: label.trackingNumber, expires: now + SAVED_LABEL_TTL_MS, selected: false });
     this.store.set('labelSheet:' + user, labels.slice(-10));
     return this.reply(chat, 'Print options for ' + label.trackingNumber, [row('Centred on A4', 'labelCenter:' + id), row('Add to A4 label sheet', 'labelAdd:' + id), home]);
   }
@@ -371,7 +372,7 @@ export class SellerTools {
   async labelAction(user, chat, action, id) {
     const shops = await this.shops(user);
     const allowed = new Set(shops.map(shop=>shop.id));
-    const labels = (this.store.get('labelSheet:' + user) || []).filter(entry => entry.expires > Date.now() && allowed.has(entry.shopId));
+    const labels = activeSavedLabels(this.store.get('labelSheet:' + user)).filter(entry => allowed.has(entry.shopId));
     this.store.set('labelSheet:' + user, labels);
     if (action === 'labelClear') { this.store.remove('labelSheet:' + user); return this.reply(chat, 'Label sheet cleared.', [home]); }
     if (action === 'labelBuild') {
@@ -973,7 +974,7 @@ export class SellerTools {
         }
         if (k.startsWith('supportNotice:')) { await this.reply(value.user, value.text, [home]); this.store.remove(k); continue; }
         if (k.startsWith('staffInvite:')) { if (value.expires <= now) this.store.remove(k); continue; }
-        if (k.startsWith('labelSheet:')) { const fresh = value.filter(entry => entry.expires > now); fresh.length ? this.store.set(k, fresh) : this.store.remove(k); continue; }
+        if (k.startsWith('labelSheet:')) { const fresh = activeSavedLabels(value, now); fresh.length ? this.store.set(k, fresh) : this.store.remove(k); continue; }
         const user = k.slice('sellerSchedule:'.length);
         if (!this.wa.online || this.writeError(user)) continue;
         const destination = this.store.get('sellerAlert:account:' + user)?.jid;
