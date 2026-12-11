@@ -18,6 +18,9 @@ export function observeShipment(store, shop, orderId, number, items, now=Date.no
     const oldStates=previous?.history?.at(-1)?.states||[];
     const removed=states.filter(item=>item.status==='CANCELED'),oldRemoved=oldStates.filter(item=>orderStatus(item.status)==='CANCELED');
     const cancellationChanged=JSON.stringify(removed.map(x=>x.id))!==JSON.stringify(oldRemoved.map(x=>x.id));
+    const hadReadyAlert=Boolean(previous?.readyAlerted||previous?.history?.some(event=>event.states.some(item=>orderStatus(item.status)==='READY_TO_SHIP')));
+    const readyTransition=Boolean(previous&&!hadReadyAlert&&states.some(item=>item.status==='READY_TO_SHIP'));
+    record.readyAlerted=hadReadyAlert||readyTransition;
     const legacyId=previous&&!previous.updatesVersion?'shipment:'+shop.id+':'+orderId+':'+previous.sequence:undefined;
     const cancellationEvent=removed.length&&(!previous||cancellationChanged||
       (same&&(previous.lastUpdate==='cancellation'||!previous.updatesVersion)));
@@ -26,15 +29,21 @@ export function observeShipment(store, shop, orderId, number, items, now=Date.no
       record.cancellationId=same?previous.cancellationId:hadCancellation&&previous.updatesVersion?record.sequence:undefined;
       queueCancellation(store,shop,orderId,number,items,now,{legacyId:same?legacyId:undefined,eventId:record.cancellationId});record.lastUpdate='cancellation';
     }
-    const initialStatus=states.some(item=>!['PENDING','READY_TO_SHIP','UNKNOWN'].includes(item.status));
     const statusKey='shipmentEvent:'+shop.id+':'+orderId+':'+record.sequence;
-    // A baseline Pending/Ready order is announced by the new-order pipeline.
-    // Every later item-status or tracking change is automatic and unmetered.
-    if(!cancellationEvent&&((!same&&previous)||(!previous&&initialStatus)||
-      (same&&(previous.lastUpdate==='status'||(!previous.updatesVersion&&initialStatus))))) {
-      const lines=['Jumia order update · '+shop.name,'Order '+number,'Status: '+[...new Set(states.map(item=>shipmentStatuses[item.status]||item.status))].join(', '),
-        ...items.map(item=>[item.product?.name||item.product?.sellerSku||'Item',item.product?.variation,shipmentStatuses[orderStatus(item.status)]||item.status||'Unknown',item.trackingNumber?'Tracking: '+item.trackingNumber:null].filter(Boolean).join(' · ')),
-        'Open Orders for the latest details. This update uses no order credit.'];
+    // Send one detailed Ready to Ship update per order. Tracking-number changes,
+    // later courier statuses and repeated scans must not create more messages.
+    if(!cancellationEvent&&readyTransition) {
+      const lines=['🚚 Ready to Ship · '+shop.name,'Order '+number,'Status: READY_TO_SHIP',
+        ...items.map(item=>[
+          item.product?.name||item.product?.sellerSku||'Item',
+          item.product?.variation,
+          item.product?.sellerSku?'SKU: '+item.product.sellerSku:null,
+          'Qty: '+(item.quantity??1),
+          'Paid: '+(item.paidPriceLocal??item.paidPrice??'Not provided'),
+          shipmentStatuses[orderStatus(item.status)]||item.status||'Unknown',
+          item.trackingNumber?'Tracking: '+item.trackingNumber:null
+        ].filter(Boolean).join(' · ')),
+        'Open Orders for the latest details.'];
       queueOrderUpdate(store,shop,orderId,number,lines.join('\n').slice(0,1800),statusKey,'status',now,same?legacyId:undefined);
       record.lastUpdate='status';
     }
