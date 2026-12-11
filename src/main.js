@@ -10,6 +10,7 @@ import { publishTelegramProfile } from './telegram/profile.js';
 import { createDashboardRefreshScheduler } from './telegram/dashboard-refresh.js';
 import { readGlobalStock, stockLabel } from './catalog/stock.js';
 import { createStockWatchService } from './catalog/stock-watches.js';
+import { fulfillmentItems, availableProviders, pendingUnpacked } from './orders/fulfillment-selection.js';
 import { jumiaPhoto, catalogPhoto, itemMoney } from './catalog/presentation.js';
 import { createWhatsAppOrderAlert } from './notifications/whatsapp-order-alert.js';
 import { createTelegramUpdateProcessor } from './telegram/update-context.js';
@@ -398,30 +399,6 @@ const fulfillmentSessions = new Map();
 
 function orderButton(text, data) {
   return [{ text: Array.from(text).slice(0, 70).join(''), callback_data: data }];
-}
-
-async function fulfillmentItems(id, orderApi = api, shopId) {
-  const { items } = await orderApi.items(id);
-  if (shopId && items?.some(item => item.shopId && item.shopId !== shopId)) throw new Error('Unexpected shop on order item');
-  if (!Array.isArray(items)) throw new Error('Jumia did not return an item list');
-  return items.filter(item => orderIdPattern.test(item.id));
-}
-
-function availableProviders(rows, ids) {
-  if (!Array.isArray(rows)) throw new Error('Jumia did not return shipment options');
-  const choices = ids.map(id => rows.find(row => row.id === id)?.shipmentProviders || []);
-  return choices[0].filter(provider => orderIdPattern.test(provider.id) &&
-    choices.every(list => list.some(option => option.id === provider.id)))
-    .map(provider => ({
-      id: provider.id, name: provider.name || provider.id,
-      trackingRequired: choices.some(list => list.some(option =>
-        option.id === provider.id && (option.requireTrackingCode || option.requiredTrackingCode)))
-    }));
-}
-
-function pendingUnpacked(items) {
-  return items.filter(item => item.status === 'PENDING' && !item.trackingNumber &&
-    String(item.shipmentType).toLowerCase() === 'dropshipping');
 }
 
 async function sendShippingLabel(chat, label, shopId) {
