@@ -96,3 +96,14 @@
 - Added tests for date filtering, pagination, exact search, order detail content, eligible fulfillment buttons, and invalid IDs.
 - Fulfillment execution and package submission remain in the separate fulfillment handler and were not changed in this extraction.
 - Verification remains pending until GitHub Actions completes.
+
+
+## Fulfillment selection and resume UI extraction
+
+- Extracted recent fulfillment-order recovery and package item-selection prompt rendering into `src/orders/fulfillment-ui.js`.
+- Injected store access, order ID validation, pending-order fallback, Telegram reply, and button construction.
+- Preserved legacy saved-order compatibility, duplicate removal, invalid-ID filtering, selected-item markers, provider selection action, and cancel action.
+- Added focused tests for saved-order recovery, pending-order fallback, selected package rendering, and empty selections.
+- Fulfillment API calls, packing, Ready to Ship transitions, tracking validation, and label generation remain in the orchestration handler and were not changed.
+- Added syntax checks for the new module and test.
+- CI verification is pending. No production merge, deployment, database migration, or WhatsApp session change.
