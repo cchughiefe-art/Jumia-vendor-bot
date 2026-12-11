@@ -108,3 +108,14 @@
 - Fulfillment API calls, packing, Ready to Ship transitions, tracking validation, and label generation remain in the orchestration handler and were not changed.
 - Added syntax checks for the new module and test.
 - CI verification is pending. No production merge, deployment, database migration, or WhatsApp session change.
+
+
+## Fulfillment execution handler extraction
+
+- Moved Telegram fulfillment orchestration into `src/orders/fulfillment-handler.js`.
+- Preserved package item selection, shared drop-off-provider selection, preferred centre ordering, tracking-code validation, packing confirmation, Ready to Ship confirmation, and label generation.
+- Kept the pre-submit Jumia item refresh checks, post-timeout status recheck, order activity recording, and per-chat session expiry checks.
+- Wired the extracted handler into `src/main.js` through injected dependencies so the existing Telegram routes continue to call the same handler interface.
+- Added focused tests for invalid order IDs, eligible item selection, no-eligible-item refresh, and expired session rejection.
+- Added syntax checks for the new module and tests.
+- CI verification is pending. No production merge, deployment, database migration, or WhatsApp session change.
