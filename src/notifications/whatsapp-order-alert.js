@@ -11,7 +11,7 @@ export function createWhatsAppOrderAlert({
   itemMoney,
   now = Date.now
 } = {}) {
-  if (!wa || !store || !api || !(orderIdPattern instanceof RegExp) ||
+  if (!wa || !store || !api || Object.prototype.toString.call(orderIdPattern) !== '[object RegExp]' ||
       typeof jumiaPhoto !== 'function' || typeof catalogPhoto !== 'function' || typeof itemMoney !== 'function') {
     throw new TypeError('WhatsApp order alert dependencies are required');
   }
