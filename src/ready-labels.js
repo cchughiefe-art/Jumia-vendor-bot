@@ -6,7 +6,7 @@ const ready = item => String(item.status || '').toUpperCase().replaceAll('-', '_
 
 // Complete one shop's live queue before returning anything. Never present a
 // truncated scan, a failed package, or another shop's labels as a complete sheet.
-export async function readyLabelSheet(api, shopId, { authorize = async () => {}, now = Date.now() } = {}) {
+export async function readyLabelSheet(api, shopId, { authorize = async () => {}, now = Date.now(), labelsPerPage = 2 } = {}) {
   if (!uuid.test(shopId)) throw Error('Choose a connected shop first.');
   shopId = shopId.toLowerCase();
   const seen = new Set(), packages = new Map();
@@ -49,7 +49,7 @@ export async function readyLabelSheet(api, shopId, { authorize = async () => {},
   }
   await authorize();
   if (!packages.size) return { orders: 0, labels: 0, pages: 0 };
-  const pdf = await arrangeLabels([...packages.values()], 'pair');
+  const pdf = await arrangeLabels([...packages.values()], String(labelsPerPage));
   if (pdf.length > 18_000_000) throw Error('The combined PDF is too large to send.');
-  return { pdf, orders: orderCount, labels: packages.size, pages: Math.ceil(packages.size / 2) };
+  return { pdf, orders: orderCount, labels: packages.size, pages: Math.ceil(packages.size / labelsPerPage) };
 }
