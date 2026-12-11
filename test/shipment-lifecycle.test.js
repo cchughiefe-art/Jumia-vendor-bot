@@ -13,7 +13,7 @@ function fixture() {
   ]);
   const telegram = [];
   const store = {
-    db: {},
+    db: { prepare: () => ({ get: () => undefined, all: () => [] }) },
     get: key => values.get(key),
     set: (key, value) => values.set(key, value),
     transaction: fn => fn(),
