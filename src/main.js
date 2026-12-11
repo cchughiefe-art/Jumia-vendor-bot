@@ -11,13 +11,13 @@ import { orderMightBelong, verifiedOrder, orderQueuePages } from './orders.js';
 import { uploadSnapshot } from './backup-transport.js';
 import { TenantExecutor, Supervisor } from './runtime.js';
 import { shipmentStatuses, observeShipment, shipmentDetails } from './shipments.js';
-import { Operations, failureCode, authorizeOperations, verifiedBackup, operationsHandler } from './operations.js';
+import { Operations, failureCode, authorizeOperations, verifiedBackup } from './operations.js';
+import { startHealthServer } from './app/health-server.js';
 import { randomUUID, randomInt, createHash } from 'node:crypto';
 import { createOnboarding } from './onboarding.js';
 import { VendorProgress } from './vendor-progress.js';
 import { SellerTools } from './seller-tools.js';
 import { resolve } from 'node:path';
-import { createServer } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Store } from './store.js';
 import { Jumia, apiDate } from './jumia.js';
@@ -2019,11 +2019,12 @@ async function checkReliability(){
   try{const event=JSON.parse(await readFile(resolve('.updates/watchdog-event.json'),'utf8'));if(Date.now()-event.at<300000)issues.push({code:'WORKER_STALL_RESTART',count:1});}catch{}
   await ownerIncidents.tick(issues);
 }
-const server = createServer(operationsHandler({
+const server = startHealthServer({
   operations, token: process.env.OPERATIONS_TOKEN,
-  status: () => ({...healthSnapshot(),whatsapp:wa.online,lastOrderCheck:monitor.health.lastSuccess})
-}));
-server.listen(readInteger(process.env, 'PORT', 3000, 1, 65535), process.env.HEALTH_HOST || '127.0.0.1');
+  status: () => ({...healthSnapshot(),whatsapp:wa.online,lastOrderCheck:monitor.health.lastSuccess}),
+  port: readInteger(process.env, 'PORT', 3000, 1, 65535),
+  host: process.env.HEALTH_HOST || '127.0.0.1'
+});
 async function shutdown(code = 0) {
   if (stopped) return;
   stopped = true; c.closing=true; telegramStop.abort(); clearInterval(heartbeat); clearTimeout(timer); wa.stop(); server.close();
