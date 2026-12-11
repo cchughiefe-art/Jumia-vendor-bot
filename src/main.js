@@ -234,7 +234,9 @@ async function watchStock(chat, sku, threshold) {
   return stockWatchService.watch(chat, sku, threshold);
 }
 async function scanStockWatches() {
-  await stockWatchService.scan();
+  return stockWatchService.scan();
+}
+async function scanStockCatalog() {
   return stockWatchService.scanCatalog();
 }
 
@@ -1777,7 +1779,7 @@ function tick() {
     discardLegacyOrderNotices, scanShipmentWatches, scanSellerAlerts, deliverSellerNotifications,
     automaticFulfillment: () => sellerTools.autoFulfillment.tick(),
     deliverAdminAlerts: () => sellerTools.autoFulfillment.deliverAdminAlerts(),
-    scanStockWatches, sellerToolsTick: () => sellerTools.tick(),
+    scanStockWatches, scanStockCatalog, sellerToolsTick: () => sellerTools.tick(),
     deliverOrderPhotos, checkReliability, scheduledBackup, prune: () => store.prune()
   });
 }
