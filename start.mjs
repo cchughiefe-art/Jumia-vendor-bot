@@ -27,4 +27,12 @@ try { loadEnvFile('.env'); } catch (e) { if (e.code !== 'ENOENT') throw e; }
 if (!process.env.DATA_KEY && /^[a-f0-9]{64}$/i.test(process.env.CREDENTIAL_ENCRYPTION_KEY || '')) {
   process.env.DATA_KEY = Buffer.from(process.env.CREDENTIAL_ENCRYPTION_KEY, 'hex').toString('base64');
 }
-await import('./src/main.js');
+
+// Keep the updater as the long-lived parent. It launches the verified release
+// and keeps local secrets and persistent data outside the replaceable code tree.
+if (process.env.GITHUB_UPDATE_TOKEN?.trim()) {
+  const { main } = await import('./auto-update.mjs');
+  await main();
+} else {
+  await import('./src/main.js');
+}
