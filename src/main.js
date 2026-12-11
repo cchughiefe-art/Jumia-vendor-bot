@@ -10,6 +10,7 @@ import { publishTelegramProfile } from './telegram/profile.js';
 import { createDashboardRefreshScheduler } from './telegram/dashboard-refresh.js';
 import { readGlobalStock, stockLabel, stockWatchTransition } from './catalog/stock.js';
 import { jumiaPhoto, catalogPhoto, money, itemMoney } from './catalog/presentation.js';
+import { createWhatsAppOrderAlert } from './notifications/whatsapp-order-alert.js';
 import { networkFailureCode } from './shared/errors.js';
 import { createTelegramUpdateProcessor } from './telegram/update-context.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -1692,63 +1693,7 @@ function itemMoney(item) {
   return money(amount);
 }
 
-async function sendWhatsAppNotice(text) {
-  if (!wa.online) return;
-  const orderId = text.match(/^Order ID: ([a-f0-9-]{36})$/im)?.[1];
-  const jid = store.get('sellerAlert:account:' + telegramOwner)?.jid || c.ownerPhone + '@s.whatsapp.net';
-  if (store.get('legacyAlertsDisabled')) return;
-  if (!orderId) return wa.send(text, jid);
-  let items;
-  try { ({ items } = await api.items(orderId)); }
-  catch { throw new Error('Jumia order item lookup failed'); }
-  if (!Array.isArray(items) || !items.length) throw new Error('Jumia returned no order items');
-  if (telegramEnabled && items.every(item => {
-    const shop = store.get('sellerShop:' + item.shopId?.toLowerCase());
-    return shop?.legacy && shop.owner === telegramOwner && (store.get('sellerMembership:' + telegramOwner) || []).includes('sellerShop:' + shop.id);
-  })) return;
-  const lines = [];
-  const photos = new Map();
-  let shopNames = store.get('ownerShopNames') || {};
-  if (!shopNames.checkedAt || Date.now() - shopNames.checkedAt > 900000) {
-    try {
-      const names = {};
-      for await (const page of api.pages('/shops', {}, 'shops')) {
-        for (const shop of page) if (orderIdPattern.test(shop.id)) names[shop.id.toLowerCase()] = shop.name || shop.id;
-      }
-      shopNames = { names, checkedAt: Date.now() };
-      store.set('ownerShopNames', shopNames);
-    } catch { /* Keep order delivery available while shop names are unavailable. */ }
-  }
-  for (const item of items) {
-    const shopName = shopNames.names?.[item.shopId?.toLowerCase()] || item.shopId || 'Shop unavailable';
-    const sku = item.product?.sellerSku;
-    let variant = item.product?.variation;
-    let photo = jumiaPhoto(item.product?.imageUrl);
-    if ((!photo || typeof variant !== 'string') && sku) {
-      try {
-        const listing = await api.variation(sku);
-        photo ||= catalogPhoto(listing.product, listing.variation);
-        variant ??= listing.variation.variation;
-      } catch { /* Some historical SKUs are unavailable. */ }
-    }
-    if (photo) photos.set(sku || photo, { photo, caption: [shopName, item.product?.name, variant, sku].filter(Boolean).join(' · ').slice(0, 500) });
-    lines.push([
-      'Shop: ' + shopName,
-      item.product?.name || 'Product name not provided',
-      'Variant: ' + (typeof variant === 'string' && variant.trim() ? variant.trim() : 'Not provided'),
-      'Seller SKU: ' + (sku || 'Not provided'),
-      'Quantity: ' + (item.quantity ?? 1),
-      'Paid price: ' + itemMoney(item)
-    ].join('\n'));
-  }
-  const detailed=(text+'\n\n'+lines.join('\n\n')).slice(0,1000);
-  try {
-    const firstPhoto=photos.values().next().value;
-    if(firstPhoto)await wa.sendPhoto(firstPhoto.photo,detailed,jid);
-    else await wa.send(detailed,jid);
-  } catch { throw new Error('WhatsApp message send failed'); }
-}
-
+async 
 let commands;
 const wa = new WhatsApp(c, store, async (owner, text) => {
   const parts = text.trim().split(/\s+/);
@@ -1760,6 +1705,10 @@ const wa = new WhatsApp(c, store, async (owner, text) => {
     return sellerTools.readyLabels(telegramOwner, telegramOwner, shop.id, 'whatsapp');
   }
   return commands.handle(owner, text);
+});
+const sendWhatsAppNotice = createWhatsAppOrderAlert({
+  wa, store, api, telegramEnabled, telegramOwner, ownerPhone: c.ownerPhone,
+  orderIdPattern, jumiaPhoto, catalogPhoto, itemMoney
 });
 const monitor = new Monitor(api, store, c, sendWhatsAppNotice);
 commands = new Commands(api, store, c, monitor);
