@@ -5,6 +5,11 @@ export function createFulfillmentUi({ store, orderIdPattern, pendingOrders, tele
     throw new TypeError('Fulfillment UI callbacks are required');
   }
 
+  function rememberFulfillment(id) {
+    const previous = store.get('telegramFulfillmentOrders') || [];
+    store.set('telegramFulfillmentOrders', [id, ...previous.filter(order => order !== id)].slice(0, 50));
+  }
+
   async function resumeFulfillment(chat) {
     const saved = store.get('telegramFulfillmentOrders') || [];
     const legacy = store.get('telegramFulfillmentOrder');
@@ -24,5 +29,5 @@ export function createFulfillmentUi({ store, orderIdPattern, pendingOrders, tele
       ' items selected for this package. Tap an item to include or remove it.', buttons);
   }
 
-  return { resumeFulfillment, showPackageSelection };
+  return { rememberFulfillment, resumeFulfillment, showPackageSelection };
 }
