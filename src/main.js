@@ -1076,13 +1076,14 @@ async function deliverSellerNotifications() {
     }
     const billing=sellerTools.billing.begin('whatsapp:'+notice.id);if(!billing.allowed)continue;
     try {
-      await wa.send(notice.payload.text, recipient.jid);
+      const firstPhoto=notice.payload.photos?.[0];
+      if(firstPhoto)await wa.sendPhoto(firstPhoto.photo,String(notice.payload.text||'').slice(0,1000),recipient.jid);
+      else await wa.send(notice.payload.text, recipient.jid);
       store.transaction(() => {
         store.completeNotification(notice.id);
         sellerTools.billing.finish(billing);
-        const photos = store.get('whatsappPhotoQueue') || [];
-        store.set('whatsappPhotoQueue', [...photos, ...(notice.payload.photos || []).map(photo => ({ ...photo, jid: recipient.jid, shopId: notice.tenant, owner: current.owner, orderId:notice.payload.billing?.orderId, attempts: 0 }))]);
-        if(notice.payload.billing?.orderId&&!['status','cancellation'].includes(notice.payload.billing.kind))sellerTools.autoFulfillment.alertSent(notice.tenant,notice.payload.billing.orderId,recipient.jid,notice.payload.photos);
+        if(notice.payload.billing?.orderId&&!['status','cancellation'].includes(notice.payload.billing.kind))
+          sellerTools.autoFulfillment.alertSent(notice.tenant,notice.payload.billing.orderId,recipient.jid,firstPhoto?[firstPhoto]:[]);
       });
       operations.success('sellerAlertDelivery');
       console.log('WhatsApp seller alert accepted');
@@ -1831,12 +1832,12 @@ async function sendWhatsAppNotice(text) {
       'Paid price: ' + itemMoney(item)
     ].join('\n'));
   }
-  try { await wa.send(text + '\n\n' + lines.join('\n\n'), jid); }
-  catch { throw new Error('WhatsApp message send failed'); }
-  if (photos.size) {
-    const queued = store.get('whatsappPhotoQueue') || [];
-    store.set('whatsappPhotoQueue', [...queued, ...[...photos.values()].map(photo => ({ ...photo, jid, attempts: 0 }))]);
-  }
+  const detailed=(text+'\n\n'+lines.join('\n\n')).slice(0,1000);
+  try {
+    const firstPhoto=photos.values().next().value;
+    if(firstPhoto)await wa.sendPhoto(firstPhoto.photo,detailed,jid);
+    else await wa.send(detailed,jid);
+  } catch { throw new Error('WhatsApp message send failed'); }
 }
 
 let commands;
@@ -1894,6 +1895,13 @@ async function deliverTelegramNotices() {
 
 async function deliverOrderPhotos() {
   const queued = store.get('whatsappPhotoQueue') || [];
+  if(telegramEnabled){
+    // Drain legacy per-product photo jobs created by older releases. New order alerts
+    // carry one image in the detailed alert itself, so these must not fan out messages.
+    for(const photo of queued)sellerTools.autoFulfillment.photoSent(photo);
+    if(queued.length)store.set('whatsappPhotoQueue',[]);
+    return;
+  }
   for (let index = 0; index < Math.min(queued.length, 10); index++) {
     const photo = queued[index];
     let retry;
@@ -1923,6 +1931,11 @@ store.db.exec(`
 `);
 
 async function deliverOrderNotices() {
+  if(telegramEnabled){
+    const legacy=store.db.prepare("SELECT id FROM outbox WHERE text NOT LIKE 'Jumia feed %' ORDER BY id LIMIT 100").all();
+    for(const notice of legacy)store.ack(notice.id);
+    return;
+  }
   const notices = store.db.prepare(`
     SELECT outbox.id, outbox.text, COALESCE(retry.attempts, 0) AS attempts
     FROM outbox
@@ -1957,7 +1970,7 @@ const processStarted=Date.now(),backupInterval=21600000;
 const supervisor = new Supervisor((name,error)=>{operations.fail(name,error);console.error('Background service deferred',name,failureCode(error));});
 async function tick() {
   const service=(name,work)=>supervisor.add(name,c.pollSeconds*1000,async()=>{await work();operations.success(name);},{timeoutMs:900000});
-  service('jumia',()=>monitor.scan());service('ownerFeeds',()=>monitor.checkFeeds());service('writeRecovery',recoverWriteFeeds);
+  service('ownerFeeds',()=>monitor.checkFeeds());service('writeRecovery',recoverWriteFeeds);
   if(telegramEnabled){
     supervisor.add('telegramProfile',300000,configureTelegramProfile);
     service('telegramReplies',deliverTelegramReplies);service('feedReplies',deliverTelegramNotices);
@@ -1967,7 +1980,7 @@ async function tick() {
     service('automaticFulfilment',()=>sellerTools.autoFulfillment.tick());
     service('automaticFulfilmentAdmin',()=>sellerTools.autoFulfillment.deliverAdminAlerts());
     service('stockWatches',scanStockWatches);service('sellerTools',()=>sellerTools.tick());
-  }else service('ownerAlerts',async()=>{if(wa.online)await monitor.deliver();});
+  }else {service('jumia',()=>monitor.scan());service('ownerAlerts',async()=>{if(wa.online)await monitor.deliver();});}
   service('photos',async()=>{if(wa.online)await deliverOrderPhotos();});
   supervisor.add('reliability',30000,checkReliability,{timeoutMs:300000});
   supervisor.add('backup',3600000,scheduledBackup,{timeoutMs:300000});supervisor.add('retention',86400000,()=>store.prune());
