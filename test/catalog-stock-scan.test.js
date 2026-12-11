@@ -80,3 +80,36 @@ test('completed catalogue waits until the next 24-hour cycle', async () => {
   assert.equal(getPageCalls(), callsBefore);
   assert.equal(values.get('stockCatalogCompleted:shop-1'), completedAt);
 });
+
+test('failed stock lookup keeps the current SKU cursor for retry', async () => {
+  const values = new Map();
+  let attempts = 0;
+  const shop = { id: 'shop-1', owner: '123', credentialKey: 'credential' };
+  const service = createStockWatchService({
+    store: {
+      get: key => values.get(key),
+      set: (key, value) => values.set(key, value),
+      remove: key => values.delete(key)
+    },
+    api: { variation: async () => ({ variation: { id: 'v', sellerSku: 'SKU' } }) },
+    readStock: async () => undefined,
+    shops: () => [shop],
+    getApi: () => ({ productsPage: async () => ({ products: [{ variations: [
+      { id: 'v1', sellerSku: 'SKU-1' }
+    ] }] }) }),
+    readCatalogStock: async () => {
+      attempts++;
+      if (attempts === 1) throw new Error('temporary');
+      return 10;
+    },
+    batchSize: 1,
+    reply: async () => {},
+    owner: '123',
+    dashboard: []
+  });
+  await service.scanCatalog();
+  assert.deepEqual(values.get('stockCatalogCursor:shop-1'), { token: undefined, index: 0 });
+  await service.scanCatalog();
+  assert.equal(values.has('stockCatalogCursor:shop-1'), false);
+  assert.equal(attempts, 2);
+});
