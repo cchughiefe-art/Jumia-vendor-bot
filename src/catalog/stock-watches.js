@@ -19,7 +19,7 @@ export function createStockWatchService({
       store.set('stockWatches', rest);
       return reply(chat, 'Stock alerts disabled for ' + sku);
     }
-    if (!/^\\d{1,6}$/.test(threshold) || rest.length >= 20) {
+    if (!/^\d{1,6}$/.test(threshold) || rest.length >= 20) {
       return reply(chat, 'Use a threshold from 0 to 999999. Up to 20 SKUs can be watched.');
     }
     const { variation } = await api.variation(sku);
@@ -44,7 +44,7 @@ export function createStockWatchService({
           const transition = stockWatchTransition(watch, actual);
           if (!transition.changed) continue;
           if (transition.low) {
-            await reply(owner, 'Low stock · ' + watch.sku + '\\nGlobal stock: ' + actual + ' units.', dashboard);
+            await reply(owner, 'Low stock · ' + watch.sku + '\nGlobal stock: ' + actual + ' units.', dashboard);
           }
           const current = store.get('stockWatches') || [];
           store.set('stockWatches', current.map(entry =>
