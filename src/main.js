@@ -16,6 +16,7 @@ import { createShippingLabelSender } from './telegram/shipping-label.js';
 import { jumiaPhoto, catalogPhoto, itemMoney } from './catalog/presentation.js';
 import { createWhatsAppOrderAlert } from './notifications/whatsapp-order-alert.js';
 import { createTelegramUpdateProcessor } from './telegram/update-context.js';
+import { createFeedActivity } from './telegram/feed-activity.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { Navigation } from './navigation.js';
 import { orderMightBelong, verifiedOrder, orderQueuePages } from './orders.js';
@@ -297,7 +298,7 @@ async function handleStock(message, action) {
       }
       stockFlow = undefined;
       const result = await commands.handle(stockOwner, '!j confirm ' + code);
-      const id = rememberTelegramFeed(result, { variant: { id: variant.id, sku: variant.sku }, target });
+      const id = feedActivity.remember(result, { variant: { id: variant.id, sku: variant.sku }, target });
       return id ? reply('Stock update sent to Jumia. Tap Check status to see when it’s applied.', feedButtons(id))
         : reply(result.replaceAll('!j ', '/'), startMenu);
     }
@@ -593,13 +594,7 @@ async function handleFulfillment(chat, action, tracking, scope) {
 }
 
 
-function recordFeedActivity(id, status, sku) {
-  const history = store.get('telegramFeedActivity') || [];
-  const previous = history.find(entry => entry.id === id);
-  store.set('telegramFeedActivity', [{
-    id, status, sku: sku || previous?.sku, updatedAt: Date.now()
-  }, ...history.filter(entry => entry.id !== id)].slice(0, 50));
-}
+const feedActivity = createFeedActivity({ store });
 
 async function showNeedsAttention(chat) {
   const low = (store.get('stockWatches') || []).filter(entry => entry.alerted);
@@ -622,15 +617,6 @@ async function showActivity(chat) {
     history.map(entry => orderButton(entry.status + ' · ' + (entry.sku || entry.id), 'feed:' + entry.id)));
 }
 
-function rememberTelegramFeed(reply, stockUpdate) {
-  const id = reply?.match(/Feed: ([a-f0-9-]{36})/i)?.[1];
-  if (id && orderIdPattern.test(id)) {
-    store.set('telegramLatestFeed', id);
-    recordFeedActivity(id, 'Submitted', stockUpdate?.variant.sku);
-    if (stockUpdate) store.set('stockFeed:' + id, stockUpdate);
-    return id;
-  }
-}
 
 function feedButtons(id) {
   return [orderButton('Check status', 'feed:' + id), ...startMenu];
@@ -1524,7 +1510,7 @@ async function processTelegramUpdateBody(incoming) {
         } catch (error) {
           reply = 'Command failed: ' + String(error.message).slice(0, 1000);
         }
-        const feedId = rememberTelegramFeed(reply);
+        const feedId = feedActivity.remember(reply);
         if (feedId) {
           await telegramReply(message.chat.id, 'Update sent to Jumia. Tap Check status to see when it’s applied.', feedButtons(feedId));
           continue;
@@ -1696,7 +1682,7 @@ async function deliverTelegramNotices() {
     if (!id || !orderIdPattern.test(id)) continue;
     const text = notice.text.split('\nUse !j feed ')[0];
     const readback = /^Jumia feed [^:]+: COMPLETED\n/.test(text) ? await stockReadback(id) : '';
-    recordFeedActivity(id, /^Jumia feed [^:]+: COMPLETED\n/.test(text) ? 'Completed' : 'Failed');
+    feedActivity.record(id, /^Jumia feed [^:]+: COMPLETED\n/.test(text) ? 'Completed' : 'Failed');
     await telegramReply(telegramOwner, text + readback, feedButtons(id));
     store.ack(notice.id);
   }
