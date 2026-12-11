@@ -88,21 +88,17 @@ test('failed stock lookup keeps the current SKU cursor for retry', async () => {
       set: (key, value) => values.set(key, value),
       remove: key => values.delete(key)
     },
-    api: { variation: async () => ({ variation: { id: 'v', sellerSku: 'SKU' } }) },
-    readStock: async () => undefined,
     shops: () => [shop],
     getApi: () => ({ productsPage: async () => ({ products: [{ variations: [
       { id: 'v1', sellerSku: 'SKU-1' }
     ] }] }) }),
-    readCatalogStock: async () => {
+    readStock: async () => {
       attempts++;
       if (attempts === 1) throw new Error('temporary');
       return 10;
     },
     batchSize: 1,
-    reply: async () => {},
-    owner: '123',
-    dashboard: []
+    reply: async () => {}
   });
   await service.scan();
   assert.deepEqual(values.get('stockCatalogCursor:shop-1'), { token: undefined, index: 0 });
