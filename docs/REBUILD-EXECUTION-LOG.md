@@ -68,3 +68,13 @@
 - Added syntax checks for the new service and test file.
 - Existing alert scan and delivery loops remain in place; this extraction changes ownership of configuration logic only.
 - CI has not yet reported a run for the latest branch head. No production merge, deployment, database migration, or WhatsApp session change.
+
+
+## Order alert status reporting extraction
+
+- Moved the order-alert status report into `src/notifications/order-alert-status.js`.
+- Injected shop lookup, release identifier, WhatsApp connectivity, owner destination, legacy-alert state, store, and Telegram reply dependencies.
+- Kept the existing report fields: latest and successful scan times, rows checked, queued counts, scan failures, WhatsApp destination and queue counts, and Telegram backlog.
+- Added tests for populated reports, offline/no-shop states, and owner isolation.
+- Alert scanning and notification delivery remain in their existing services; this extraction is limited to status reporting.
+- CI is still pending for this branch. No production merge, deployment, database migration, or WhatsApp session change.
