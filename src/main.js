@@ -268,8 +268,9 @@ const sellerOrderLinks = new Map();
 const sellerOrderPages = new Map();
 const sellerStockDrafts = new Map();
 
+const waProxy = new Proxy({}, { get: (_target, property) => wa[property] });
 const sellerAlertConfigurator = createSellerAlertConfigurator({
-  store, wa, vendorProgress, telegramReply, owner: telegramOwner, ownerPhone: c.ownerPhone,
+  store, wa: waProxy, vendorProgress, telegramReply, owner: telegramOwner, ownerPhone: c.ownerPhone,
   sellerMembership: user => store.get('sellerMembership:' + user) || []
 });
 const configureSellerAlerts = sellerAlertConfigurator.configureSellerAlerts;
