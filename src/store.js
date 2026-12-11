@@ -7,6 +7,7 @@ import {
 } from "node:crypto";
 import { sealData, unsealData } from "./persistence/data-crypto.js";
 import { KeyValueRepository } from "./persistence/kv-repository.js";
+import { initializeSchema } from "./persistence/schema.js";
 
 export class Store {
   constructor(dir, key, { snapshot = false } = {}) {
