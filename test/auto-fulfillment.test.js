@@ -9,12 +9,13 @@ import {SellerTools} from '../src/seller-tools.js';
 import {AutoFulfillment} from '../src/auto-fulfillment.js';
 import {eraseSeller} from '../src/privacy.js';
 import {WhatsApp} from '../src/whatsapp.js';
+import {PDFDocument} from 'pdf-lib';
 
 const owner='100',user='200',other='300';
 const shopId='11111111-1111-1111-1111-111111111111',hubId='22222222-2222-2222-2222-222222222222';
 const oid=n=>String(n).padStart(8,'0')+'-3333-3333-3333-333333333333';
 const jid='2348012345678@s.whatsapp.net',photo='https://ng.jumia.is/item.jpg';
-const pdf=Buffer.from('%PDF-1.4\nfixture').toString('base64');
+const pdfDoc=await PDFDocument.create();pdfDoc.addPage();const pdf=Buffer.from(await pdfDoc.save()).toString('base64');
 function fixture(t){
   const dir=mkdtempSync(join(tmpdir(),'auto-fulfilment-')),store=new Store(dir,randomBytes(32).toString('base64'));
   let now=Date.now();const replies=[],calls=[],documents=[],adminMessages=[],telegramCalls=[];
