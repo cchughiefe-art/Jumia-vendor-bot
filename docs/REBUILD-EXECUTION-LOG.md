@@ -12,6 +12,8 @@
 
 - Routed the health server port through the same validated configuration module and added boundary tests.
 - Moved runtime configuration composition out of `main.js`, preserving legacy credential fallback, explicit environment overrides and mutable country selection.
+- Extracted the operations health HTTP adapter into `src/app/health-server.js` with live/readiness/authentication tests.
+- Extracted Telegram HTTP transport, error normalization and 429 backoff into `src/telegram/client.js` with focused transport tests.
 
 ### Verification status
 - Repository changes are committed to the rebuild branch.
