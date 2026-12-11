@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -11,6 +11,7 @@ import { sealData } from '../src/persistence/data-crypto.js';
 test('version-one database migration preserves encrypted vendor data, credits and queued notices across restart', t => {
   const dir = mkdtempSync(join(tmpdir(), 'jumia-persistence-migration-'));
   const dataDir = join(dir, 'data');
+  mkdirSync(dataDir);
   const key = randomBytes(32);
   const encodedKey = key.toString('base64');
   const file = join(dataDir, 'bot.db');
@@ -36,7 +37,7 @@ test('version-one database migration preserves encrypted vendor data, credits an
   t.after(() => { store.close(); rmSync(dir, { recursive: true, force: true }); });
   assert.equal(store.db.prepare('PRAGMA user_version').get().user_version, 2);
   assert.deepEqual(store.get('billingAccount:200'), account);
-  assert.deepEqual(store.db.prepare('SELECT available,held,used FROM billing_credits WHERE user=?').get('200'), {
+  assert.deepEqual({ ...store.db.prepare('SELECT available,held,used FROM billing_credits WHERE user=?').get('200') }, {
     available: 22, held: 1, used: 0
   });
   const rows = store.db.prepare('SELECT text FROM outbox ORDER BY id').all();
