@@ -87,3 +87,12 @@
 - Added focused tests for new shops, upgrade recovery, normal incremental scans, and due reconciliation.
 - The scan executor, item validation, alert deduplication, and notification queues remain unchanged.
 - Latest branch verification is still queued; no production merge or live service changes.
+
+
+## Telegram order browser extraction
+
+- Extracted pending/ready order list retrieval, seven-day query window, pagination, exact order-number search, order detail rendering, image delivery, and fulfillment action selection into `src/orders/order-browser.js`.
+- Injected the API, date formatter, ID validation, button builder, Telegram reply, image sender, price formatter, pending-item selector, and fulfillment session store.
+- Added tests for date filtering, pagination, exact search, order detail content, eligible fulfillment buttons, and invalid IDs.
+- Fulfillment execution and package submission remain in the separate fulfillment handler and were not changed in this extraction.
+- Verification remains pending until GitHub Actions completes.
