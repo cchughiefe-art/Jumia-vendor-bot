@@ -28,6 +28,13 @@ test('watch registration replaces the same SKU and persists the verified variati
   assert.match(messages[0][1], /Watching SKU at 5/);
 });
 
+test('watch registration rejects malformed thresholds without contacting Jumia', async () => {
+  const { service, messages, values } = harness();
+  await service.watch('123', 'SKU', '-1');
+  assert.match(messages[0][1], /threshold from 0 to 999999/);
+  assert.deepEqual(values.get('stockWatches'), []);
+});
+
 test('watch registration validates thresholds and enforces the twenty-SKU limit', async () => {
   const full = Array.from({ length: 20 }, (_, i) => ({ sku: 'S' + i, id: 'v' + i, threshold: 1 }));
   const { service, messages, values } = harness({ watches: full });
