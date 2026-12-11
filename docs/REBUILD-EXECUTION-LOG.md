@@ -37,14 +37,14 @@
 - Investigated the long-running CI test step: the health-server test left Node fetch keep-alive connections open, preventing the test runner from exiting. Updated teardown to close all server connections before awaiting server shutdown.
 
 ### Additional extraction and integration fixes
-- Extracted stock-watch registration and scheduled low-stock transition delivery into `src/catalog/stock-watches.js`; retained the five-minute scan cadence, 20-SKU limit, transition-only alerts and persisted watch state behind injected dependencies.
-- Added stock-watch service tests for registration, validation, disabling, scan throttling, low-stock transitions and per-watch failure isolation.
+- Extracted stock-watch registration and low-stock transition delivery into `src/catalog/stock-watches.js`; removed the 20-SKU cap. Added resumable, per-shop catalogue pagination with persisted page/variation cursors and round-robin shop scheduling. A dedicated worker checks up to 20 variations every 15 seconds, so it can process up to 115,200 SKU checks per 24 hours across connected shops under normal API response times. Automatic catalogue alerts use a default low-stock threshold of 5 units; manual watches retain their individually selected thresholds.
+- Added stock-watch tests for unlimited registration, validation, disabling, scan throttling, low-stock transitions and per-watch failure isolation. Added catalogue scan tests for persisted cursor resume, pagination completion and one alert per low-stock transition.
 - Extracted fulfillment item filtering, cross-item shipment-provider intersection and pending-unpacked selection into `src/orders/fulfillment-selection.js`, with tests for shop scoping and provider consistency.
 - Updated the composition root to inject the Jumia API into all global-stock reads. The previous extracted helper required the API adapter but several call sites omitted it, which caused stock reads to fail and be silently deferred; all affected call sites now pass the correct shop-scoped or platform API.
 
 - Extracted Telegram shipping-label PDF validation, document delivery, audit recording and seller follow-up into `src/telegram/shipping-label.js`; added tests for valid delivery, malformed/oversized payloads and transport failure ordering.
 - Removed the shipping-label transport implementation from `src/main.js`; the composition root now supplies Telegram and seller-tools dependencies explicitly.
-- Added syntax checks for the new stock-watch, fulfillment-selection and shipping-label modules.
+- Added syntax checks for the new stock-watch, catalogue scanner tests, fulfillment-selection and shipping-label modules.
 
 ### Verification status
 - Repository changes are committed to the rebuild branch.
