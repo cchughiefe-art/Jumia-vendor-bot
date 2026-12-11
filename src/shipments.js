@@ -32,7 +32,8 @@ export function observeShipment(store, shop, orderId, number, items, now=Date.no
     const statusKey='shipmentEvent:'+shop.id+':'+orderId+':'+record.sequence;
     const changedStatuses=states.filter(item=>oldStates.some(old=>old.id===item.id&&orderStatus(old.status)!==item.status));
     const initialStatus=states.some(item=>!['PENDING','READY_TO_SHIP','UNKNOWN'].includes(item.status));
-    const statusEvent=readyTransition||Boolean(previous&&changedStatuses.length)||
+    const repeatedReadyItem=Boolean(hadReadyAlert&&changedStatuses.length&&changedStatuses.every(item=>item.status==='READY_TO_SHIP'));
+    const statusEvent=readyTransition||Boolean(previous&&changedStatuses.length&&!repeatedReadyItem)||
       (!previous&&initialStatus)||(same&&previous.lastUpdate==='status')||(Boolean(previous&&!previous.updatesVersion&&initialStatus));
     if(!cancellationEvent&&statusEvent) {
       const ready=readyTransition;
