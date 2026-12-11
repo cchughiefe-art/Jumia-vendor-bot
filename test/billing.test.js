@@ -231,3 +231,33 @@ test('trial top-ups stay separate from eligibility and unused paid credits still
   assert.equal(f.b.trial(user).available,19);assert.equal(f.b.balance(user).available,20);
   assert.throws(()=>eraseSeller(f.store,user),/still has order credits/);
 });
+
+
+test('owner reconciliation repairs corrupted available, held and used counts from invoices, gifts, trial grants and the order ledger',t=>{
+  const f=fixture(t);
+  f.store.set('billingAccount:'+user,{...f.b.account(user),trialEligible:true});
+  f.b.startTrial(user);
+  f.b.grantGift(owner,user,5,randomUUID());
+  f.paid('bundle','BANK-RECONCILE-1234');
+  for(let i=0;i<20;i++){
+    f.queue('telegram:reconcile-trial-'+i,'Telegram','reconcile-trial-'+i);
+    f.b.finish(f.b.begin('telegram:reconcile-trial-'+i));
+  }
+  for(let i=0;i<5;i++){
+    f.queue('telegram:reconcile-gift-'+i,'Telegram','reconcile-gift-'+i);
+    f.b.finish(f.b.begin('telegram:reconcile-gift-'+i));
+  }
+  f.queue('telegram:reconcile-paid','Telegram','reconcile-paid');
+  f.b.finish(f.b.begin('telegram:reconcile-paid'));
+  assert.deepEqual({...f.b.balance(user)},{available:29,held:0,used:26});
+  f.store.db.prepare('UPDATE billing_credits SET available=900,held=8,used=1 WHERE user=?').run(user);
+  const account=f.b.account(user);
+  f.store.set('billingAccount:'+user,{...account,bonus:{available:99,held:2,used:0}});
+  assert.equal(f.b.auditAccounts().find(a=>a.user===user).mismatch,true);
+  assert.throws(()=>f.b.reconcile(other),/Only the bot owner/);
+  const repaired=f.b.reconcile(user);
+  assert.equal(repaired.repaired,true);
+  assert.deepEqual({...f.b.balance(user)},{available:29,held:0,used:26});
+  assert.deepEqual(f.b.account(user).bonus,{available:0,held:0,used:5});
+  assert.equal(f.b.auditAccounts().find(a=>a.user===user).mismatch,false);
+});
