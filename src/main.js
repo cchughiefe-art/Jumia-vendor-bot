@@ -19,6 +19,7 @@ import { createSellerAlertConfigurator } from './notifications/seller-alert-conf
 import { createOrderAlertStatus } from './notifications/order-alert-status.js';
 import { buildSellerOrderScanQueries } from './orders/order-scan-queries.js';
 import { createOrderBrowser } from './orders/order-browser.js';
+import { createFulfillmentUi } from './orders/fulfillment-ui.js';
 import { createTelegramUpdateProcessor } from './telegram/update-context.js';
 import { createFeedActivity } from './telegram/feed-activity.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -387,24 +388,11 @@ function rememberFulfillment(id) {
   store.set('telegramFulfillmentOrders', [id, ...previous.filter(order => order !== id)].slice(0, 50));
 }
 
-async function resumeFulfillment(chat) {
-  const saved = store.get('telegramFulfillmentOrders') || [];
-  const legacy = store.get('telegramFulfillmentOrder');
-  const ids = [...new Set([...saved, legacy])].filter(id => orderIdPattern.test(id || ''));
-  if (!ids.length) return pendingOrders(chat);
-  return telegramReply(chat, 'Recent fulfillment orders. Tap one to refresh its status from Jumia.',
-    ids.map(id => orderButton('Order ' + id, 'order:' + id)));
-}
-
-function showPackageSelection(chat, state, button = orderButton) {
-  const buttons = state.eligible.map((item, index) => button(
-    (state.selected.has(item.id) ? '✓ ' : '○ ') + [item.product?.name || 'Item', item.product?.variation, item.product?.sellerSku].filter(Boolean).join(' · '),
-    'toggleItem:' + state.id + ':' + index));
-  if (state.selected.size) buttons.push(button('Choose drop-off centre', 'chooseProvider:' + state.id));
-  buttons.push(button('Cancel', 'order:' + state.order));
-  return telegramReply(chat, state.selected.size + ' of ' + state.eligible.length +
-    ' items selected for this package. Tap an item to include or remove it.', buttons);
-}
+const fulfillmentUi = createFulfillmentUi({
+  store, orderIdPattern, pendingOrders, telegramReply, orderButton
+});
+const resumeFulfillment = fulfillmentUi.resumeFulfillment;
+const showPackageSelection = fulfillmentUi.showPackageSelection;
 
 async function handleFulfillment(chat, action, tracking, scope) {
   const orderApi = scope?.api || api;
