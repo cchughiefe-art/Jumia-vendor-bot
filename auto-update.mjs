@@ -20,6 +20,8 @@ import { loadEnvFile } from "node:process";
 import { setTimeout as delay } from "node:timers/promises";
 
 const REPO = "cchughiefe-art/Jumia-vendor-bot";
+export const DEFAULT_UPDATE_INTERVAL_SECONDS = 30;
+export const MIN_UPDATE_INTERVAL_SECONDS = 30;
 export const allowedPath = (p) =>
   /^(package(?:-lock)?\.json|release\.json|auto-update\.mjs|start\.mjs|(?:src|test)\/[A-Za-z0-9_./-]+\.(?:js|mjs|json))$/.test(
     p,
@@ -109,7 +111,7 @@ export async function stageRelease(
     const pkg = JSON.parse(await readFile(join(temp, "package.json"), "utf8"));
     if (pkg.type !== "module") throw Error("Unsupported package format");
     await run("npm", ["ci", "--omit=dev", "--no-audit", "--no-fund"], temp);
-    for (const entry of entries.filter((x) => x.path.endsWith(".js")))
+    for (const entry of entries.filter((x) => /\\.(?:js|mjs)$/.test(x.path)))
       await run(process.execPath, ["--check", entry.path], temp);
     if (!entries.some((entry) => entry.path.startsWith("test/")))
       throw Error("Release has no verification suite");
@@ -268,8 +270,8 @@ export async function main() {
     throw Error(
       "Set GITHUB_UPDATE_TOKEN in .env to a fine-grained token with Contents: Read-only for this repository.",
     );
-  const seconds = Number(process.env.AUTO_UPDATE_SECONDS || 30);
-  if (!Number.isInteger(seconds) || seconds < 30 || seconds > 86400)
+  const seconds = Number(process.env.AUTO_UPDATE_SECONDS || DEFAULT_UPDATE_INTERVAL_SECONDS);
+  if (!Number.isInteger(seconds) || seconds < MIN_UPDATE_INTERVAL_SECONDS || seconds > 86400)
     throw Error("AUTO_UPDATE_SECONDS must be 30–86400");
   const stateFile = join(root, ".updates", "state.json");
   await mkdir(dirname(stateFile), { recursive: true, mode: 0o700 });
