@@ -14,7 +14,7 @@ export function createStockUpdateFlow(d) {
     if(flow.code)store.db.prepare('DELETE FROM actions WHERE code=? AND owner=?').run(flow.code,stockOwner);
     delete flow.code;flow.id=randomUUID();flow.expires=now()+300000;
     if(flow.step==='confirm'){flow.step='quantity';return reply(flow.variant.label+'\n'+flow.currentLabel+'\nEnter the new total stock (0–1,000,000).');}
-   return reply('Choose a variant:\\n'+flow.matches.map((x,i)=>(i+1)+'. '+x.label).join('\\n'),buttons([...flow.matches.map((x,i)=>[(i+1)+'. '+x.button,String(i)]),['Cancel','cancel']]));
+   return reply('Choose a variant:\n'+flow.matches.map((x,i)=>(i+1)+'. '+x.label).join('\n'),buttons([...flow.matches.map((x,i)=>[(i+1)+'. '+x.button,String(i)]),['Cancel','cancel']]));
     if(flow.step==='variant'){flow.step='search';return reply('Enter the product name or seller SKU.');}
     flow=undefined;return sellerTools.menu(telegramOwner,chat);
    }
@@ -48,7 +48,7 @@ export function createStockUpdateFlow(d) {
    }
    if(!matches.size)return reply('No QC-approved variants matched. Try a different name or SKU.');
    flow.matches=[...matches.values()];flow.step='variant';
-   return reply('Choose a variant:\n'+flow.matches.map((x,i)=>(i+1)+'. '+x.label).join('\n'),buttons([...flow.matches.map((x,i)=>[(i+1)+'. '+x.button,String(i)] ,['Cancel','cancel']]));
+   return reply('Choose a variant:\n'+flow.matches.map((x,i)=>(i+1)+'. '+x.label).join('\n'),buttons([...flow.matches.map((x,i)=>[(i+1)+'. '+x.button,String(i)]),['Cancel','cancel']]));
   }
   if(flow.step==='variant')return reply('Tap a variant in the list above.');
   if(flow.step==='confirm')return reply('Tap Confirm or Cancel in the latest stock prompt.');
