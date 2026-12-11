@@ -35,9 +35,11 @@ test('one detailed Ready to Ship alert is queued per order, not per tracking or 
 
   item.trackingNumber='TRACK-2';
   observeShipment(store,shop,orderId,'12345',[item],3000);
+  assert.equal(store.db.prepare("SELECT COUNT(*) n FROM telegram_replies WHERE state='pending'").get().n,1);
+  assert.equal(store.db.prepare("SELECT COUNT(*) n FROM notifications WHERE state='pending'").get().n,1);
   item.status='SHIPPED';
   observeShipment(store,shop,orderId,'12345',[item],4000);
   observeShipment(store,shop,orderId,'12345',[item],5000);
-  assert.equal(store.db.prepare("SELECT COUNT(*) n FROM telegram_replies WHERE state='pending'").get().n,1);
-  assert.equal(store.db.prepare("SELECT COUNT(*) n FROM notifications WHERE state='pending'").get().n,1);
+  assert.equal(store.db.prepare("SELECT COUNT(*) n FROM telegram_replies WHERE state='pending'").get().n,2);
+  assert.equal(store.db.prepare("SELECT COUNT(*) n FROM notifications WHERE state='pending'").get().n,2);
 });
