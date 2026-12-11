@@ -130,24 +130,25 @@ test('pending orders remain hub-eligible when Jumia omits shipmentType',async t=
   assert.equal(g.documents.length,1);
 });
 
-test('details and every available image must be accepted before exact-hub packing, RTS and PDF delivery',async t=>{
+test('one detailed order alert with one image is enough to start automatic fulfilment',async t=>{
   const f=fixture(t);f.enable();f.auto.observe(f.shop,f.order,f.items());await f.auto.tick();assert.equal(f.calls.length,0);
-  f.auto.alertSent(shopId,f.order.id,jid,[{photo}]);await f.auto.tick();assert.equal(f.calls.length,0);
-  f.auto.photoSent(f.autoPhoto);await f.auto.tick();
+  f.auto.alertSent(shopId,f.order.id,jid,[{photo}]);assert.deepEqual(f.job().photos,[photo]);assert.deepEqual(f.job().sentPhotos,[photo]);
+  await f.auto.tick();
   assert.equal(f.job().phase,'done');assert.equal(count(f,'/orders/pack'),1);assert.equal(count(f,'/orders/ready-to-ship'),1);
   assert.deepEqual(f.calls.find(c=>c.path==='/orders/pack').body,{orderItems:[{id:oid(10),shipmentProviderId:hubId}]});
   assert.equal(f.documents[0].to,jid);assert.equal(f.documents[0].bytes.toString(),Buffer.from(pdf,'base64').toString());assert.match(f.documents[0].caption,/Pilot shop[\s\S]*12345[\s\S]*Alaba/);
   assert.equal(f.job().labels,undefined);
 });
 
-test('Telegram-only automatic fulfilment sends order details, product photos and PDF labels in Telegram',async t=>{
+test('Telegram-only automatic fulfilment sends one order alert with one image and PDF labels',async t=>{
   const f=fixture(t);f.enableTelegram();
   f.setItems([{id:oid(10),shopId,status:'PENDING',shipmentType:'Dropshipping',quantity:1,paidPriceLocal:5320,product:{name:'Phone glass',sellerSku:'PHONE-GLASS',imageUrl:photo}}]);
   f.auto.observe(f.shop,f.order,f.items());await f.auto.tick();
   assert.equal(f.job().phase,'done');
   assert.equal(count(f,'/orders/pack'),1);assert.equal(count(f,'/orders/ready-to-ship'),1);
-  assert.equal(f.telegramCalls.filter(c=>c.method==='sendMessage').length,1);
+  assert.equal(f.telegramCalls.filter(c=>c.method==='sendMessage').length,0);
   assert.equal(f.telegramCalls.filter(c=>c.method==='sendPhoto').length,1);
+  assert.match(f.telegramCalls.find(c=>c.method==='sendPhoto').body.caption,/Phone glass[\\s\\S]*PHONE-GLASS/);
   const doc=f.telegramCalls.find(c=>c.method==='sendDocument');
   assert.ok(doc);assert.equal(doc.body.get('chat_id'),user);
   assert.equal(doc.body.get('document').type,'application/pdf');
@@ -206,13 +207,13 @@ test('WhatsApp document failure retains PDF and retries delivery after restart w
   assert.equal(f.job().phase,'done');assert.equal(count(f,'/orders/pack'),1);assert.equal(count(f,'/orders/ready-to-ship'),1);assert.equal(count(f,'/orders/print-labels'),1);assert.equal(f.documents.length,1);
 });
 
-test('multi-package orders send each matched label, and invalid PDFs are not forwarded',async t=>{
-  const f=fixture(t);f.enable();f.setItems([...f.items(),{...f.items()[0],id:oid(11)}]);f.queued(false);await f.auto.tick();assert.equal(f.documents.length,2);assert.equal(f.job().phase,'done');
+test('multi-package orders send all matched labels together in one PDF, and invalid PDFs are not forwarded',async t=>{
+  const f=fixture(t);f.enable();f.setItems([...f.items(),{...f.items()[0],id:oid(11)}]);f.queued(false);await f.auto.tick();assert.equal(f.documents.length,1);assert.equal((await PDFDocument.load(f.documents[0].bytes)).getPageCount(),2);assert.equal(f.job().phase,'done');
   const g=fixture(t);g.enable();g.state.label='bad';g.queued(false);await g.auto.tick();assert.equal(g.job().phase,'labels');assert.equal(g.documents.length,0);
 });
 
-test('exhausted product-image delivery stops automatic fulfilment rather than silently skipping it',async t=>{
-  const f=fixture(t);f.enable();f.queued();f.auto.photoSent(f.autoPhoto,true);await f.auto.tick();assert.equal(f.job().phase,'review');assert.equal(f.calls.length,0);
+test('the product image is part of the single order alert and is not queued as another message',async t=>{
+  const f=fixture(t);f.enable();f.queued();await f.auto.tick();assert.equal(f.job().phase,'done');assert.deepEqual(f.job().photos,[photo]);assert.deepEqual(f.job().sentPhotos,[photo]);
 });
 
 test('processing errors go to the platform owner WhatsApp and Telegram, never the vendor',async t=>{
