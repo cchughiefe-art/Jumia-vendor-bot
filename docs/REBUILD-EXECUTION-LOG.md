@@ -239,3 +239,14 @@
 - Replaced the seller-tools, commands, and WhatsApp lazy proxies with a shared method-binding proxy so service methods retain their owning instance as `this`.
 - Verified every relative import in `src/main.js` resolves to a tracked file on the rebuild branch.
 - GitHub Actions for the latest head are still queued; no test pass is claimed and the draft PR remains unmerged.
+
+
+## 2026-12-11 verified integration milestone
+
+- GitHub Actions run `48810200648` completed successfully for commit `692ea87a3a196b7907b0203a3677d248b1e745fe`.
+- The complete test suite passed: 472 tests, 0 failures, 0 skipped.
+- `npm run check` passed.
+- `npm audit --omit=dev --audit-level=high` reported 0 vulnerabilities.
+- The draft pull request remains open and unmerged. Production `main`, the production database, and the WhatsApp session remain untouched.
+- Passing CI verifies the current automated suite, not production parity or deployment readiness.
+- Next work: compare every externally visible production workflow against the modular branch, then continue extracting remaining domain/application responsibilities without changing their contracts. Prioritize billing reconciliation and admin controls, vendor growth/campaigns, Jumia hub eligibility and fulfillment, and the full order lifecycle/notification path. Add integration tests for any uncovered production behavior before considering promotion.
