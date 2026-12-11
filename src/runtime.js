@@ -8,6 +8,8 @@ export class TenantExecutor {
     // Optional shared tenant locks let separate priority pools preserve ordering
     // for the same seller without blocking other sellers across either pool.
     this.sharedActive = sharedActive || this.active;
+    this.sharedExecutors = sharedActive ? (sharedActive.executors ||= new Set()) : null;
+    this.sharedExecutors?.add(this);
     this.waiters = [];
   }
   submit(tenant, work) {
@@ -34,7 +36,9 @@ export class TenantExecutor {
         .finally(() => {
           this.active.delete(job.tenant);
           this.sharedActive.delete(job.tenant);
-          this.pump();
+          if (this.sharedExecutors) {
+            for (const executor of this.sharedExecutors) executor.pump();
+          } else this.pump();
         });
     }
     if (!this.active.size && !this.pending.length)
