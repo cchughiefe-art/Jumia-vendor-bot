@@ -226,3 +226,9 @@
 - The same review found a legacy WhatsApp photo fallback still referring to the composition-root variable `c` after extraction. Replaced it with the already injected `ownerPhone` dependency.
 - Added a focused regression test confirming the legacy photo queue uses the injected owner phone and drains the queued item after successful delivery.
 - These changes are on the rebuild branch. GitHub Actions for the latest head are queued, not passed. The PR remains open and production `main`, the live database, and the WhatsApp session remain untouched.
+
+## Syntax-check coverage audit
+
+- Compared every newly added JavaScript module and test against the `npm run check` script.
+- All 42 new source modules were already included. Added the 19 missing test-file syntax checks so every one of the 42 new tests is covered by the explicit syntax-check stage as well as the full `node --test` suite.
+- The latest branch head must still pass GitHub Actions before merge; queued checks are not treated as passing.
