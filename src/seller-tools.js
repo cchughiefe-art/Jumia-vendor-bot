@@ -725,6 +725,7 @@ export class SellerTools {
       }
       const [, operation, key] = action.split(':');
       if (operation === 'home') await this.menu(user, chat);
+      else if (operation === 'adminGrowth') await this.adminGrowth(user, chat);
       else if (operation === 'staffAdmin') await this.staffManager.handle(user,chat,key);
       else if (operation === 'settings') await this.settings(user, chat);
       else if (operation === 'alertHistory') await this.alertHistory(user, chat, /^\d{1,5}$/.test(key || '') ? Number(key) : 0);
