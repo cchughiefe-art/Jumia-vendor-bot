@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createWriteFeedRecovery} from '../src/orders/write-feed-recovery.js';
 
 test('write feed recovery tracks accepted shop-scoped product feeds once',async()=>{
- const values=new Map(),calls=[];
+ const values=new Map([['sellerShop:shop-1',{id:'shop-1',owner:'vendor'}]]),calls=[];
  const event={result:{feedId:'12345678-1234-1234-1234-123456789012'},path:'/feeds/products/stock',
   payload:{products:[{sellerSku:'SKU-1',id:'87654321-1234-1234-1234-123456789012',stock:8}]},account:'vendor',shopId:'shop-1',at:100};
  const store={
