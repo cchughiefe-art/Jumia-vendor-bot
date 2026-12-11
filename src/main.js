@@ -17,6 +17,7 @@ import { jumiaPhoto, catalogPhoto, itemMoney } from './catalog/presentation.js';
 import { createWhatsAppOrderAlert } from './notifications/whatsapp-order-alert.js';
 import { createSellerAlertConfigurator } from './notifications/seller-alert-configuration.js';
 import { createOrderAlertStatus } from './notifications/order-alert-status.js';
+import { createSellerNotificationDelivery } from './notifications/seller-notification-delivery.js';
 import { buildSellerOrderScanQueries } from './orders/order-scan-queries.js';
 import { createOrderBrowser } from './orders/order-browser.js';
 import { createFulfillmentUi } from './orders/fulfillment-ui.js';
@@ -594,40 +595,10 @@ async function scanSellerAlerts() {
   await deliverSellerNotifications();
 }
 
-let sendingSellerNotices=false;
-async function deliverSellerNotifications() {
-  if (!wa.online || sendingSellerNotices) return;
-  sendingSellerNotices=true;
-  try {
-  for (const notice of store.dueNotifications()) {
-    const current = store.get('sellerShop:' + notice.tenant);
-    const recipient = store.get('sellerAlert:' + notice.tenant);
-    if (!current || current.owner !== notice.payload.owner || !(store.get('sellerMembership:'+current.owner)||[]).includes('sellerShop:'+current.id) || recipient?.jid !== notice.payload.jid) {
-      store.completeNotification(notice.id, 'cancelled'); sellerTools.billing.releaseIfTerminal('whatsapp:'+notice.id); continue;
-    }
-    const updateOrder=notice.payload.billing?.orderId;
-    if(updateOrder&&['status','cancellation'].includes(notice.payload.billing.kind)){
-      const earlier=store.db.prepare("SELECT payload FROM notifications WHERE tenant=? AND state='pending' AND rowid<(SELECT rowid FROM notifications WHERE id=?)").all(notice.tenant,notice.id);
-      if(earlier.some(row=>{const payload=JSON.parse(store.unseal(row.payload));return payload.owner===notice.payload.owner&&payload.jid===notice.payload.jid&&
-        (payload.watchOrderId===updateOrder||(['status','cancellation'].includes(payload.billing?.kind)&&payload.billing.orderId===updateOrder));}))continue;
-    }
-    const billing=sellerTools.billing.begin('whatsapp:'+notice.id);if(!billing.allowed)continue;
-    try {
-      const firstPhoto=notice.payload.photos?.[0];
-      if(firstPhoto)await wa.sendPhoto(firstPhoto.photo,String(notice.payload.text||'').slice(0,1000),recipient.jid);
-      else await wa.send(notice.payload.text, recipient.jid);
-      store.transaction(() => {
-        store.completeNotification(notice.id);
-        sellerTools.billing.finish(billing);
-        if(notice.payload.billing?.orderId&&!['status','cancellation'].includes(notice.payload.billing.kind))
-          sellerTools.autoFulfillment.alertSent(notice.tenant,notice.payload.billing.orderId,recipient.jid,firstPhoto?[firstPhoto]:[]);
-      });
-      operations.success('sellerAlertDelivery');
-      console.log('WhatsApp seller alert accepted');
-    } catch (error) { store.failNotification(notice.id, failureCode(error)); sellerTools.billing.releaseIfTerminal('whatsapp:'+notice.id); operations.fail('sellerAlertDelivery', error); }
-  }
-  } finally {sendingSellerNotices=false;}
-}
+const sellerNotificationDelivery = createSellerNotificationDelivery({
+  store, wa, sellerTools, operations, failureCode
+});
+const deliverSellerNotifications = sellerNotificationDelivery.deliverSellerNotifications;
 
 const orderAlertStatus = createOrderAlertStatus({
   store, getShops: user => sellerTools.shops(user), release: process.env.APP_RELEASE_SHA || 'local',
