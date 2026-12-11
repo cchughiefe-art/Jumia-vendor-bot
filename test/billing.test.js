@@ -269,7 +269,7 @@ test('ledger audit preserves a reserved gift credit as held rather than counting
   f.b.begin('telegram:reserved-gift');
   const before=f.b.auditAccounts().find(a=>a.user===user);
   assert.equal(before.mismatch,false);
-  const repaired=f.b.reconcile(user);
+  const repaired=f.b.reconcile(owner,user);
   assert.equal(repaired.repaired,false);
   assert.deepEqual(f.b.account(user).bonus,{available:1,held:1,used:0});
   assert.deepEqual({...f.b.balance(user)},{available:1,held:1,used:0});
