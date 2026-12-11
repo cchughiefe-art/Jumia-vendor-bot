@@ -1,7 +1,7 @@
 import { PDFDocument, PageSizes, degrees } from 'pdf-lib';
 
 export async function arrangeLabels(labels, layout = 'center') {
-  if (!['center', 'pair', 'grid'].includes(layout) || !labels.length || labels.length > (layout === 'grid' ? 80 : 10)) throw new Error('Choose one to ' + (layout === 'grid' ? 'eighty' : 'ten') + ' labels.');
+  if (!['center', 'pair', 'grid'].includes(layout) || !labels.length || labels.length > (layout === 'center' ? 10 : 80)) throw new Error('Choose one to ' + (layout === 'center' ? 'ten' : 'eighty') + ' labels.');
   const output = await PDFDocument.create();
   const slots = layout === 'grid' ? 4 : layout === 'pair' ? 2 : 1;
   let target, index = 0;
@@ -9,7 +9,7 @@ export async function arrangeLabels(labels, layout = 'center') {
     const bytes = Buffer.from(label, 'base64');
     if (bytes.length > 18_000_000 || bytes.subarray(0, 5).toString() !== '%PDF-') throw new Error('Invalid PDF label.');
     const source = await PDFDocument.load(bytes);
-    if (layout === 'grid' && source.getPageCount() !== 1) throw new Error('Each package must have exactly one label page.');
+    if (layout !== 'center' && source.getPageCount() !== 1) throw new Error('Each package must have exactly one label page.');
     if (source.getPageCount() > 10) throw new Error('A label PDF has too many pages.');
     for (const page of source.getPages()) {
       if (index % slots === 0) target = output.addPage(PageSizes.A4);
@@ -36,6 +36,6 @@ export async function arrangeLabels(labels, layout = 'center') {
       index++;
     }
   }
-  if (output.getPageCount() > 20) throw new Error('Too many output pages.');
+  if (output.getPageCount() > 40) throw new Error('Too many output pages.');
   return Buffer.from(await output.save());
 }
