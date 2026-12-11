@@ -50,6 +50,10 @@ test('account-level alert changes propagate to owned shops and update account me
   h.store.set('sellerShop:shop-2', { id: 'shop-2', owner: '100', legacy: true });
   const result = await h.configureAccountAlerts('100', '100', 'alertSet', '2348000000000');
   assert.equal(result.status, 'sent');
+  assert.deepEqual(h.store.get('sellerAlertAccounts'), []);
+  const code = h.sent[0].message.match(/code is (\d{6})/)[1];
+  const verified = await h.configureAccountAlerts('100', '100', 'alertVerify', code);
+  assert.equal(verified.status, 'verified');
   assert.deepEqual(h.store.get('sellerAlertAccounts'), ['100']);
   const off = await h.configureAccountAlerts('100', '100', 'alertSet', 'off');
   assert.equal(off, undefined);
