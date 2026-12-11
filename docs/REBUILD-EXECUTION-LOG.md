@@ -11,6 +11,7 @@
 - Added the new config module to the syntax-check script.
 
 - Routed the health server port through the same validated configuration module and added boundary tests.
+- Moved runtime configuration composition out of `main.js`, preserving legacy credential fallback, explicit environment overrides and mutable country selection.
 
 ### Verification status
 - Repository changes are committed to the rebuild branch.
