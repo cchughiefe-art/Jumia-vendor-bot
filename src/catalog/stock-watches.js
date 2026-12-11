@@ -74,21 +74,24 @@ export function createStockWatchService({
         .map(variation => ({ id: variation.id, sku: variation.sellerSku })));
       let index = Math.max(0, Number(cursor.index) || 0);
       while (index < variations.length && processed < batchLimit) {
-        const variant = variations[index++];
+        const variant = variations[index];
         processed++;
         try {
           const actual = await readCatalogStock(variant, apiForShop);
-          if (!Number.isInteger(actual) || actual < 0) continue;
-          const stateKey = 'stockCatalogItem:' + shop.id + ':' + variant.sku;
-          const previous = store.get(stateKey) || { alerted: false };
-          const transition = stockWatchTransition({ alerted: previous.alerted, threshold: lowStockThreshold }, actual);
-          if (transition.changed && transition.low) {
-            await reply(shop.owner, 'Low stock · ' + variant.sku + '\nShop: ' + (shop.name || shop.id) +
-              '\nGlobal stock: ' + actual + ' units. Threshold: ' + lowStockThreshold + '.');
+          if (Number.isInteger(actual) && actual >= 0) {
+            const stateKey = 'stockCatalogItem:' + shop.id + ':' + variant.sku;
+            const previous = store.get(stateKey) || { alerted: false };
+            const transition = stockWatchTransition({ alerted: previous.alerted, threshold: lowStockThreshold }, actual);
+            if (transition.changed && transition.low) {
+              await reply(shop.owner, 'Low stock · ' + variant.sku + '\nShop: ' + (shop.name || shop.id) +
+                '\nGlobal stock: ' + actual + ' units. Threshold: ' + lowStockThreshold + '.');
+            }
+            store.set(stateKey, { alerted: transition.low, stock: actual, checkedAt: now() });
           }
-          store.set(stateKey, { alerted: transition.low, stock: actual, checkedAt: now() });
+          index++;
         } catch {
           log('Catalogue stock check deferred for ' + shop.id);
+          break;
         }
       }
       if (index < variations.length) {
