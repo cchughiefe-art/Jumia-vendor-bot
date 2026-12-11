@@ -123,7 +123,7 @@ test('completed catalogue scan becomes eligible again after 24 hours', async () 
   clock += 1;
   await service.scan();
   assert.equal(getPageCalls(), callsAtCompletion + 1);
-  assert.equal(values.has('stockCatalogCursor:shop-1'), false);
+  assert.deepEqual(values.get('stockCatalogCursor:shop-1'), { token: 'page-2', index: 0 });
 });
 
 test('unavailable global stock does not advance the SKU cursor', async () => {
