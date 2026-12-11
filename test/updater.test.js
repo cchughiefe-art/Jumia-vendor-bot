@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { allowedPath, gitBlobHash, github, stageRelease } from '../auto-update.mjs';
+import { allowedPath, gitBlobHash, github, stageRelease, DEFAULT_UPDATE_INTERVAL_SECONDS, MIN_UPDATE_INTERVAL_SECONDS } from '../auto-update.mjs';
 
 test('updater excludes secrets, data, symlinks and path traversal', () => {
   for (const p of ['.env','data/bot.db','src/../data/a.js','src//a.js','src/a.js/../../b.js','node_modules/pkg.js']) assert.equal(allowedPath(p), false, p);
@@ -76,4 +76,9 @@ test('candidate readiness requires a healthy response from the exact candidate r
   assert.equal(await candidateReady('http://localhost/readyz','new',async()=>Response.json({ok:false,release:'new'})),false);
   assert.equal(await candidateReady('http://localhost/readyz','new',async()=>Response.json({ok:true,release:'new'})),true);
   assert.equal(await candidateReady('http://localhost/readyz','new',async()=>{throw Error('offline');}),false);
+});
+
+test('automatic update polling defaults to 30 seconds and cannot be configured below 30 seconds',()=>{
+  assert.equal(DEFAULT_UPDATE_INTERVAL_SECONDS,30);
+  assert.equal(MIN_UPDATE_INTERVAL_SECONDS,30);
 });
