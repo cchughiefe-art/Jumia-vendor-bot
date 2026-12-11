@@ -138,7 +138,7 @@ export class Billing {
   }
   auditAccounts() {
     const users=this.store.db.prepare("SELECT k FROM kv WHERE k LIKE 'billingAccount:%' ORDER BY k").all()
-      .map(({k})=>k.slice('billingAccount:'.length)).filter(user=>person(user));
+      .map(({k})=>k.slice('billingAccount:'.length)).filter(user=>person(user)&&user!==this.owner);
     return users.map(user=>this.issued(user));
   }
   reconcile(user) {
