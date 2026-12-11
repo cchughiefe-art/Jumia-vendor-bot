@@ -2,8 +2,6 @@ import { DatabaseSync } from "node:sqlite";
 import { mkdirSync, chmodSync } from "node:fs";
 import { join } from "node:path";
 import {
-  createCipheriv,
-  createDecipheriv,
   randomBytes,
   createHmac,
 } from "node:crypto";
@@ -76,22 +74,10 @@ export class Store {
     this.lease = randomBytes(16).toString("hex");
   }
   seal(text) {
-    const iv = randomBytes(12),
-      c = createCipheriv("aes-256-gcm", this.key, iv);
-    return Buffer.concat([
-      iv,
-      c.update(text, "utf8"),
-      c.final(),
-      c.getAuthTag(),
-    ]).toString("base64");
+    return sealData(this.key, text);
   }
   unseal(value) {
-    const b = Buffer.from(value, "base64"),
-      d = createDecipheriv("aes-256-gcm", this.key, b.subarray(0, 12));
-    d.setAuthTag(b.subarray(-16));
-    return Buffer.concat([d.update(b.subarray(12, -16)), d.final()]).toString(
-      "utf8",
-    );
+    return unsealData(this.key, value);
   }
   get(k) {
     const r = this.db.prepare("SELECT v FROM kv WHERE k=?").get(k);
