@@ -1,0 +1,67 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createStockWatchService } from '../src/catalog/stock-watches.js';
+
+function setup({ batchSize = 1, stock = 2 } = {}) {
+  const values = new Map();
+  const messages = [];
+  const pages = [
+    { products: [{ variations: [
+      { id: 'v1', sellerSku: 'SKU-1' },
+      { id: 'v2', sellerSku: 'SKU-2' }
+    ] }], nextToken: 'page-2' },
+    { products: [{ variations: [{ id: 'v3', sellerSku: 'SKU-3' }] }] }
+  ];
+  const api = { variation: async () => ({ variation: { id: 'v', sellerSku: 'SKU' } }) };
+  const shopApi = { productsPage: async query => {
+    if (query.token === 'page-2') return pages[1];
+    return pages[0];
+  } };
+  const shop = { id: 'shop-1', owner: '123', name: 'Shop One', credentialKey: 'credential' };
+  const service = createStockWatchService({
+    store: {
+      get: key => values.get(key),
+      set: (key, value) => values.set(key, value),
+      remove: key => values.delete(key)
+    },
+    api,
+    readStock: async () => undefined,
+    shops: () => [shop],
+    getApi: () => shopApi,
+    readCatalogStock: async () => stock,
+    batchSize,
+    reply: async (...args) => messages.push(args),
+    owner: '123',
+    dashboard: []
+  });
+  return { service, values, messages };
+}
+
+test('catalogue stock scan resumes from its persisted variation cursor', async () => {
+  const { service, values, messages } = setup({ batchSize: 1 });
+  const first = await service.scanCatalog();
+  assert.equal(first.processed, 1);
+  assert.deepEqual(values.get('stockCatalogCursor:shop-1'), { token: undefined, index: 1 });
+  assert.equal(messages.length, 1);
+  const second = await service.scanCatalog();
+  assert.equal(second.processed, 1);
+  assert.deepEqual(values.get('stockCatalogCursor:shop-1'), { token: 'page-2', index: 0 });
+  assert.equal(messages.length, 1);
+});
+
+test('catalogue stock scan reaches the final page and records completion', async () => {
+  const { service, values } = setup({ batchSize: 2, stock: 20 });
+  await service.scanCatalog();
+  const result = await service.scanCatalog();
+  assert.equal(result.processed, 1);
+  assert.equal(values.has('stockCatalogCursor:shop-1'), false);
+  assert.equal(typeof values.get('stockCatalogCompleted:shop-1'), 'number');
+});
+
+test('catalogue stock scan reports low stock once per low-stock transition', async () => {
+  const { service, messages } = setup({ batchSize: 1, stock: 2 });
+  await service.scanCatalog();
+  assert.equal(messages.length, 1);
+  await service.scanCatalog();
+  assert.equal(messages.length, 1);
+});
