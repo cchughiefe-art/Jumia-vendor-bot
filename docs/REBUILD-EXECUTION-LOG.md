@@ -220,3 +220,9 @@
 - This review also caught that the seller API factory had been absent from the rebuild composition root. It is now explicitly wired before stock scanning and seller services are constructed.
 - CI and runtime startup verification remain outstanding. Production `main`, the live database, and the WhatsApp session remain untouched.
 
+## Follow-up composition and legacy outbox regression review
+
+- The dependency-order review found that seller alert configuration was receiving the WhatsApp client before the client was initialized. Routed that dependency through a lazy proxy so the service can be composed early and access the real client only when an alert operation runs.
+- The same review found a legacy WhatsApp photo fallback still referring to the composition-root variable `c` after extraction. Replaced it with the already injected `ownerPhone` dependency.
+- Added a focused regression test confirming the legacy photo queue uses the injected owner phone and drains the queued item after successful delivery.
+- These changes are on the rebuild branch. GitHub Actions for the latest head are queued, not passed. The PR remains open and production `main`, the live database, and the WhatsApp session remain untouched.
