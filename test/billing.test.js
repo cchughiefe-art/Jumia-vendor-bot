@@ -261,3 +261,16 @@ test('owner reconciliation repairs corrupted available, held and used counts fro
   assert.deepEqual(f.b.account(user).bonus,{available:0,held:0,used:5});
   assert.equal(f.b.auditAccounts().find(a=>a.user===user).mismatch,false);
 });
+
+
+test('ledger audit preserves a reserved gift credit as held rather than counting it as used',t=>{
+  const f=fixture(t);f.b.grantGift(owner,user,2,randomUUID());
+  f.queue('telegram:reserved-gift','Telegram','reserved-gift');
+  f.b.begin('telegram:reserved-gift');
+  const before=f.b.auditAccounts().find(a=>a.user===user);
+  assert.equal(before.mismatch,false);
+  const repaired=f.b.reconcile(user);
+  assert.equal(repaired.repaired,false);
+  assert.deepEqual(f.b.account(user).bonus,{available:1,held:1,used:0});
+  assert.deepEqual({...f.b.balance(user)},{available:1,held:1,used:0});
+});
