@@ -25,7 +25,7 @@ export function registerBackgroundServices({
     service('automaticFulfilment', automaticFulfillment);
     service('automaticFulfilmentAdmin', deliverAdminAlerts);
     service('stockWatches', scanStockWatches);
-    supervisor.add('stockCatalogScan', 15000, scanStockCatalog, { timeoutMs: 900000 });
+    supervisor.add('stockCatalogScan', 3000, scanStockCatalog, { timeoutMs: 900000 });
     service('sellerTools', sellerToolsTick);
   } else {
     service('jumia', () => monitor.scan());
