@@ -223,6 +223,9 @@ const stockWatchService = createStockWatchService({
   store,
   api,
   readStock: variant => readGlobalStock(variant, api),
+  shops: () => store.db.prepare("SELECT k FROM kv WHERE k LIKE 'sellerShop:%' ORDER BY k").all().map(({k}) => store.get(k)).filter(Boolean),
+  getApi: shop => sellerShopApi(shop),
+  readCatalogStock: (variant, shopApi) => readGlobalStock(variant, shopApi),
   reply: telegramReply,
   owner: telegramOwner,
   dashboard: startMenu
@@ -231,7 +234,8 @@ async function watchStock(chat, sku, threshold) {
   return stockWatchService.watch(chat, sku, threshold);
 }
 async function scanStockWatches() {
-  return stockWatchService.scan();
+  await stockWatchService.scan();
+  return stockWatchService.scanCatalog();
 }
 
 async function handleStock(message, action) {
