@@ -119,3 +119,14 @@
 - Added focused tests for invalid order IDs, eligible item selection, no-eligible-item refresh, and expired session rejection.
 - Added syntax checks for the new module and tests.
 - CI verification is pending. No production merge, deployment, database migration, or WhatsApp session change.
+
+
+## WhatsApp seller notification delivery extraction
+
+- Moved queued WhatsApp seller-alert delivery into `src/notifications/seller-notification-delivery.js`.
+- Preserved online-state and concurrent-run guards, shop ownership and membership checks, destination revalidation, per-order update deduplication, billing reservations, send failure handling, and auto-fulfillment alert acknowledgement.
+- Preserved the single-photo delivery behaviour for order alerts.
+- Added focused tests for text delivery, first-photo delivery, destination changes, send failures, and offline WhatsApp.
+- Wired the delivery service into `src/main.js` with injected store, WhatsApp, billing, and operations dependencies.
+- Added syntax checks for the service and test.
+- CI verification is pending. No production merge, deployment, database migration, or WhatsApp session change.
