@@ -61,3 +61,23 @@ test('package selection omits provider action when nothing is selected', async (
   assert.equal(replies[0][2].length, 1);
   assert.equal(replies[0][2][0].callback_data, 'order:' + valid);
 });
+
+test('remember fulfillment keeps newest unique orders and caps history at 50', () => {
+  const initial = Array.from({ length: 50 }, (_, index) =>
+    'aaaaaaaa-aaaa-4aaa-8aaa-' + String(index).padStart(12, '0'));
+  const { ui } = fixture({ telegramFulfillmentOrders: initial });
+  ui.rememberFulfillment(valid);
+  const { ui: freshUi } = fixture({ telegramFulfillmentOrders: initial });
+  freshUi.rememberFulfillment(valid);
+  const data = new Map([['telegramFulfillmentOrders', initial]]);
+  const calls = [];
+  const service = createFulfillmentUi({
+    store: { get: key => data.get(key), set: (key, value) => { calls.push([key, value]); data.set(key, value); } },
+    orderIdPattern: pattern, pendingOrders: async () => {}, telegramReply: async () => {},
+    orderButton: (text, callback_data) => ({ text, callback_data })
+  });
+  service.rememberFulfillment(valid);
+  assert.equal(calls[0][1].length, 50);
+  assert.equal(calls[0][1][0], valid);
+  assert.equal(new Set(calls[0][1]).size, 50);
+});
