@@ -1705,6 +1705,8 @@ async function pollTelegram() {
         retryDelayMs = 5000;
         if(updates.length) console.log('Telegram updates received:',updates.length,'types:',[...new Set(updates.map(u=>u.callback_query?'callback_query':u.message?'message':'other'))].join(','));
         for(const update of updates) {
+          // Acknowledge taps as soon as Telegram returns them, before a queued Jumia/API action runs.
+          if(update.callback_query?.id) await telegram('answerCallbackQuery',{callback_query_id:update.callback_query.id,text:'Opening…'}).catch(()=>{});
           const message=update.callback_query?.message||update.message;
           const user=String((update.callback_query?.from||message?.from)?.id);
           if(message?.text?.trim()==='/start') console.log('Telegram /start received; owner match:',user===telegramOwner,'private chat:',message.chat?.type==='private');
