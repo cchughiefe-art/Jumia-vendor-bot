@@ -181,3 +181,11 @@
 - Added focused tests for successful job completion and failed-job review/recovery handling, plus syntax checks.
 - The Telegram message/callback command router remains the next extraction target. CI remains pending; production `main`, the live database, and the WhatsApp session are untouched.
 
+## Telegram command and callback router extraction
+
+- Moved Telegram private-chat command and callback routing into `src/telegram/update-router.js`.
+- Preserved vendor administration authorization, panel pagination, alert-status reporting, seller-tools dispatch, bulk fulfillment, shop ID lookup, WhatsApp alert setup, credential deletion and onboarding, seller shop/staff role checks, stock watches, fulfillment routing, order browsing, stock updates, feed status, and command execution.
+- Kept the router behind a small composition-root wrapper. It is initialized after its application services are constructed, while the durable polling worker continues to invoke the same processing entry point.
+- Added focused tests for private-chat enforcement and callback acknowledgement when intake is rate limited, plus syntax checks.
+- CI remains pending. The router extraction has not yet been verified by the full test suite. Production `main`, the live database, and the WhatsApp session remain untouched.
+
