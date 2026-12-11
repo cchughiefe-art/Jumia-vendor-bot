@@ -30,6 +30,7 @@ import { createWriteFeedRecovery } from './orders/write-feed-recovery.js';
 import { createReliabilityCheck } from './app/reliability-check.js';
 import { createScheduledBackup } from './app/scheduled-backup.js';
 import { createFeedUi } from './telegram/feed-ui.js';
+import { createShutdownService } from './app/shutdown.js';
 import { buildSellerOrderScanQueries } from './orders/order-scan-queries.js';
 import { createOrderBrowser } from './orders/order-browser.js';
 import { createFulfillmentUi } from './orders/fulfillment-ui.js';
@@ -362,7 +363,7 @@ const {deliverTelegramNotices,deliverOrderPhotos,discardLegacyOrderNotices,deliv
 
 
 const heartbeat = setInterval(() => { if (!store.heartbeat()) { console.error('Lost database lease'); shutdown(1); } }, 30000);
-let stopped = false, initialized = false, timer, running = Promise.resolve();
+let stopped = false, initialized = false, timer, running = Promise.resolve(), telegramTask = Promise.resolve();
 const processStarted=Date.now(),backupInterval=21600000;
 const supervisor = new Supervisor((name,error)=>{operations.fail(name,error);console.error('Background service deferred',name,failureCode(error));});
 function tick() {
@@ -397,18 +398,19 @@ const server = startHealthServer({
   port: readInteger(process.env, 'PORT', 3000, 1, 65535),
   host: process.env.HEALTH_HOST || '127.0.0.1'
 });
-async function shutdown(code = 0) {
-  if (stopped) return;
-  stopped = true; c.closing=true; telegramStop.abort(); dashboardRefresh.close(); clearInterval(heartbeat); clearTimeout(timer); wa.stop(); server.close();
-  await telegramTask; await supervisor.stop(); await running.catch(() => {}); if (scheduledBackupService.isRunning()) await scheduledBackup(); await wa.serial.catch(() => {});
-  store.release(); store.close(); process.exit(code);
-}
+const shutdownService = createShutdownService({
+ getStopped:()=>stopped,setStopped:value=>{stopped=value;},config:c,telegramStop,dashboardRefresh,
+ heartbeat,timer,wa,server,getTelegramTask:()=>telegramTask,supervisor,running,
+ scheduledBackupService,scheduledBackup,store,processExit:code=>process.exit(code)
+});
+const shutdown = shutdownService.shutdown;
+
 process.on('SIGINT', () => shutdown()); process.on('SIGTERM', () => shutdown());
 await legacyImportPromise;
 if (legacyImportError) throw legacyImportError;
 if (!c.clientId || !c.refreshToken) throw new Error('Set JUMIA_CLIENT_ID/JUMIA_REFRESH_TOKEN or provide the legacy jumia-saas.db and CREDENTIAL_ENCRYPTION_KEY.');
 if (!/^[A-Z]{2}$/.test(c.country) || !/^jumia-[a-z]{2}$/.test(c.businessClient)) throw new Error('Invalid country/business-client configuration');
-const telegramTask = telegramEnabled ? pollTelegram() : Promise.resolve();
+telegramTask = telegramEnabled ? pollTelegram() : Promise.resolve();
 if (c.ownerPhone || c.pairingPhone) await wa.connect();
 else console.log('WhatsApp is not configured; Telegram is the active delivery channel.');
 await tick(); initialized=true;
