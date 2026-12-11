@@ -232,3 +232,10 @@
 - Compared every newly added JavaScript module and test against the `npm run check` script.
 - All 42 new source modules were already included. Added the 19 missing test-file syntax checks so every one of the 42 new tests is covered by the explicit syntax-check stage as well as the full `node --test` suite.
 - The latest branch head must still pass GitHub Actions before merge; queued checks are not treated as passing.
+
+
+## 2026-12-11 integration review follow-up
+- Fixed seller notification delivery to use the lazy WhatsApp service proxy, preventing access to the WhatsApp binding before initialization.
+- Replaced the seller-tools, commands, and WhatsApp lazy proxies with a shared method-binding proxy so service methods retain their owning instance as `this`.
+- Verified every relative import in `src/main.js` resolves to a tracked file on the rebuild branch.
+- GitHub Actions for the latest head are still queued; no test pass is claimed and the draft PR remains unmerged.
