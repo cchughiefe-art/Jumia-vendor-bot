@@ -1930,12 +1930,12 @@ store.db.exec(`
   )
 `);
 
+async function discardLegacyOrderNotices() {
+  const legacy=store.db.prepare("SELECT id FROM outbox WHERE text NOT LIKE 'Jumia feed %' ORDER BY id LIMIT 100").all();
+  for(const notice of legacy)store.ack(notice.id);
+}
+
 async function deliverOrderNotices() {
-  if(telegramEnabled){
-    const legacy=store.db.prepare("SELECT id FROM outbox WHERE text NOT LIKE 'Jumia feed %' ORDER BY id LIMIT 100").all();
-    for(const notice of legacy)store.ack(notice.id);
-    return;
-  }
   const notices = store.db.prepare(`
     SELECT outbox.id, outbox.text, COALESCE(retry.attempts, 0) AS attempts
     FROM outbox
@@ -1974,7 +1974,7 @@ async function tick() {
   if(telegramEnabled){
     supervisor.add('telegramProfile',300000,configureTelegramProfile);
     service('telegramReplies',deliverTelegramReplies);service('feedReplies',deliverTelegramNotices);
-    service('ownerAlerts',async()=>{if(wa.online)await deliverOrderNotices();});
+    service('ownerAlerts',async()=>{if(wa.online)await discardLegacyOrderNotices();});
     service('orderUpdates',scanShipmentWatches);
     service('sellerAlerts',scanSellerAlerts);service('sellerDelivery',deliverSellerNotifications);
     service('automaticFulfilment',()=>sellerTools.autoFulfillment.tick());
