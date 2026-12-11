@@ -14,6 +14,7 @@ import { TenantExecutor, Supervisor } from './runtime.js';
 import { shipmentStatuses, observeShipment, shipmentDetails } from './shipments.js';
 import { Operations, failureCode, authorizeOperations, verifiedBackup } from './operations.js';
 import { startHealthServer } from './app/health-server.js';
+import { registerBackgroundServices } from './app/background-services.js';
 import { randomUUID, randomInt, createHash } from 'node:crypto';
 import { createOnboarding } from './onboarding.js';
 import { VendorProgress } from './vendor-progress.js';
@@ -1942,22 +1943,16 @@ const heartbeat = setInterval(() => { if (!store.heartbeat()) { console.error('L
 let stopped = false, initialized = false, timer, running = Promise.resolve();
 const processStarted=Date.now(),backupInterval=21600000;
 const supervisor = new Supervisor((name,error)=>{operations.fail(name,error);console.error('Background service deferred',name,failureCode(error));});
-async function tick() {
-  const service=(name,work)=>supervisor.add(name,c.pollSeconds*1000,async()=>{await work();operations.success(name);},{timeoutMs:900000});
-  service('ownerFeeds',()=>monitor.checkFeeds());service('writeRecovery',recoverWriteFeeds);
-  if(telegramEnabled){
-    supervisor.add('telegramProfile',300000,configureTelegramProfile);
-    service('telegramReplies',deliverTelegramReplies);service('feedReplies',deliverTelegramNotices);
-    service('ownerAlerts',async()=>{if(wa.online)await discardLegacyOrderNotices();});
-    service('orderUpdates',scanShipmentWatches);
-    service('sellerAlerts',scanSellerAlerts);service('sellerDelivery',deliverSellerNotifications);
-    service('automaticFulfilment',()=>sellerTools.autoFulfillment.tick());
-    service('automaticFulfilmentAdmin',()=>sellerTools.autoFulfillment.deliverAdminAlerts());
-    service('stockWatches',scanStockWatches);service('sellerTools',()=>sellerTools.tick());
-  }else {service('jumia',()=>monitor.scan());service('ownerAlerts',async()=>{if(wa.online)await monitor.deliver();});}
-  service('photos',async()=>{if(wa.online)await deliverOrderPhotos();});
-  supervisor.add('reliability',30000,checkReliability,{timeoutMs:300000});
-  supervisor.add('backup',3600000,scheduledBackup,{timeoutMs:300000});supervisor.add('retention',86400000,()=>store.prune());
+function tick() {
+  registerBackgroundServices({
+    supervisor, intervalMs: c.pollSeconds * 1000, operations, telegramEnabled, wa, monitor,
+    recoverWriteFeeds, configureTelegramProfile, deliverTelegramReplies, deliverTelegramNotices: deliverTelegramNotices,
+    discardLegacyOrderNotices, scanShipmentWatches, scanSellerAlerts, deliverSellerNotifications,
+    automaticFulfillment: () => sellerTools.autoFulfillment.tick(),
+    deliverAdminAlerts: () => sellerTools.autoFulfillment.deliverAdminAlerts(),
+    scanStockWatches, sellerToolsTick: () => sellerTools.tick(),
+    deliverOrderPhotos, checkReliability, scheduledBackup, prune: () => store.prune()
+  });
 }
 const backupDirectory = resolve(process.env.BACKUP_DIR || process.env.DATA_DIR || './data', process.env.BACKUP_DIR ? '.' : 'backups');
 let backupTask;
