@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readDigits, readInteger } from '../src/config/environment.js';
+import { createRuntimeConfig, readDigits, readInteger } from '../src/config/environment.js';
 
 test('readDigits accepts optional empty values and valid international digits', () => {
   assert.equal(readDigits({}, 'OWNER_PHONE'), '');
@@ -28,4 +28,33 @@ test('readInteger validates the operations server port', () => {
   for (const value of ['0', '65536', '3.5', 'invalid']) {
     assert.throws(() => readInteger({ PORT: value }, 'PORT', 3000, 1, 65535), /PORT/);
   }
+});
+
+test('createRuntimeConfig preserves legacy credential fallback and mutable country', () => {
+  const legacy = { clientId: 'legacy-client', refreshToken: 'legacy-refresh', country: 'NG' };
+  const config = createRuntimeConfig({
+    OWNER_PHONE: '2348012345678',
+    JUMIA_COUNTRY: 'NG',
+    POLL_SECONDS: '45'
+  }, () => legacy);
+  assert.equal(config.clientId, 'legacy-client');
+  assert.equal(config.refreshToken, 'legacy-refresh');
+  assert.equal(config.pollSeconds, 45);
+  assert.equal(config.allowPrice, false);
+  config.country = 'GH';
+  assert.equal(config.country, 'GH');
+  assert.equal(config.businessClient, 'jumia-ng');
+});
+
+test('explicit Jumia credentials take precedence over imported legacy credentials', () => {
+  const config = createRuntimeConfig({
+    JUMIA_CLIENT_ID: 'explicit-client',
+    JUMIA_REFRESH_TOKEN: 'explicit-refresh',
+    ALLOW_PRICE_WRITES: 'true',
+    ALLOW_ACTIVATION: 'true'
+  }, () => ({ clientId: 'legacy-client', refreshToken: 'legacy-refresh' }));
+  assert.equal(config.clientId, 'explicit-client');
+  assert.equal(config.refreshToken, 'explicit-refresh');
+  assert.equal(config.allowPrice, true);
+  assert.equal(config.allowActivation, true);
 });
