@@ -29,3 +29,20 @@ test('background services run independently and stop drains active work',async()
   assert.deepEqual(errors,['fast']);
   slow.resolve();await supervisor.stop();assert.equal(supervisor.stopped,true);
 });
+
+test('dedicated callback workers run concurrently with message workers but serialize the same seller',async()=>{
+  const sharedActive=new Set();
+  const messages=new TenantExecutor({concurrency:1,sharedActive});
+  const callbacks=new TenantExecutor({concurrency:2,sharedActive});
+  const gate=deferred(),events=[];
+  const slowMessage=messages.submit('seller-a',async()=>{events.push('message-start');await gate.promise;events.push('message-end');});
+  const sameSellerTap=callbacks.submit('seller-a',async()=>events.push('same-seller-tap'));
+  const otherSellerTap=callbacks.submit('seller-b',async()=>events.push('other-seller-tap'));
+  await callbacks.drain();
+  assert.deepEqual(events,['message-start','other-seller-tap']);
+  gate.resolve();
+  await Promise.all([slowMessage,sameSellerTap]);
+  await Promise.all([messages.drain(),callbacks.drain()]);
+  assert.deepEqual(events,['message-start','other-seller-tap','message-end','same-seller-tap']);
+  assert.equal(sharedActive.size,0);
+});
