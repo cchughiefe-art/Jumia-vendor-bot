@@ -198,3 +198,11 @@
 - Added focused tests and syntax checks for each service.
 - Full CI is still pending on the rebuild branch. No production merge, deployment, database migration, or WhatsApp session change.
 
+## Graceful shutdown extraction
+
+- Moved shutdown sequencing into `src/app/shutdown.js`.
+- Preserved idempotent shutdown, closing-state propagation, Telegram abort, dashboard refresh cancellation, heartbeat/timer cleanup, WhatsApp stop and serial drain, health-server close, Telegram worker completion, supervisor drain, in-flight backup completion, database lease release, database close, and process exit.
+- Kept process-level state in the composition root and injected getters/setters so health reporting and dashboard refresh observe the same stopped state.
+- Added tests for idempotency, cleanup ordering, and dependency validation.
+- Full CI remains pending; no production merge, deployment, database migration, or WhatsApp session change.
+
