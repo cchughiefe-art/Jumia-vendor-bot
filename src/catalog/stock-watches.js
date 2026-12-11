@@ -1,8 +1,8 @@
 import { stockWatchTransition } from './stock.js';
 
 export function createStockWatchService({
-  store, api, readStock, reply, owner, dashboard, now = () => Date.now(),
-  log = () => {}
+  store, api, readStock, reply, owner, dashboard, shops = () => [], getApi, readCatalogStock,
+  batchSize = 20, lowStockThreshold = 5, now = () => Date.now(), log = () => {}
 }) {
   if (!store?.get || !store?.set || typeof api?.variation !== 'function' ||
       typeof readStock !== 'function' || typeof reply !== 'function') {
@@ -19,8 +19,8 @@ export function createStockWatchService({
       store.set('stockWatches', rest);
       return reply(chat, 'Stock alerts disabled for ' + sku);
     }
-    if (!/^\d{1,6}$/.test(threshold) || rest.length >= 20) {
-      return reply(chat, 'Use a threshold from 0 to 999999. Up to 20 SKUs can be watched.');
+    if (!/^\d{1,6}$/.test(threshold)) {
+      return reply(chat, 'Use a threshold from 0 to 999999.');
     }
     const { variation } = await api.variation(sku);
     store.set('stockWatches', [...rest, {
@@ -29,6 +29,69 @@ export function createStockWatchService({
       threshold: Number(threshold)
     }]);
     return reply(chat, 'Watching ' + sku + ' at ' + threshold + ' units or below.');
+  }
+
+  async function scanCatalog() {
+    if (typeof getApi !== 'function' || typeof readCatalogStock !== 'function') return;
+    const batchLimit = Math.max(1, Math.min(100, Number(batchSize) || 20));
+    let processed = 0;
+    const connected = shops().filter(shop => shop && typeof shop.id === 'string' &&
+      typeof shop.owner === 'string' && shop.disabled !== true && shop.credentialKey);
+    for (const shop of connected) {
+      if (processed >= batchLimit) break;
+      const apiForShop = getApi(shop);
+      if (typeof apiForShop?.productsPage !== 'function') continue;
+      const cursorKey = 'stockCatalogCursor:' + shop.id;
+      let cursor = store.get(cursorKey) || { token: undefined, index: 0 };
+      let page;
+      try {
+        page = await apiForShop.productsPage(cursor.token ? { token: cursor.token } : {});
+      } catch (error) {
+        log('Catalogue stock page deferred for shop ' + shop.id);
+        continue;
+      }
+      const products = Array.isArray(page?.products) ? page.products : [];
+      if (!products.length) {
+        if (page?.nextToken) {
+          store.set(cursorKey, { token: page.nextToken, index: 0 });
+          continue;
+        }
+        store.remove?.(cursorKey);
+        store.set('stockCatalogCompleted:' + shop.id, now());
+        continue;
+      }
+      const variations = products.flatMap(product => (Array.isArray(product?.variations) ? product.variations : [])
+        .filter(variation => typeof variation?.id === 'string' && typeof variation?.sellerSku === 'string' && variation.sellerSku)
+        .map(variation => ({ id: variation.id, sku: variation.sellerSku })));
+      let index = Math.max(0, Number(cursor.index) || 0);
+      while (index < variations.length && processed < batchLimit) {
+        const variant = variations[index++];
+        processed++;
+        try {
+          const actual = await readCatalogStock(variant, apiForShop);
+          if (!Number.isInteger(actual) || actual < 0) continue;
+          const stateKey = 'stockCatalogItem:' + shop.id + ':' + variant.sku;
+          const previous = store.get(stateKey) || { alerted: false };
+          const transition = stockWatchTransition({ alerted: previous.alerted, threshold: lowStockThreshold }, actual);
+          if (transition.changed && transition.low) {
+            await reply(shop.owner, 'Low stock · ' + variant.sku + '\\nShop: ' + (shop.name || shop.id) +
+              '\\nGlobal stock: ' + actual + ' units. Threshold: ' + lowStockThreshold + '.');
+          }
+          store.set(stateKey, { alerted: transition.low, stock: actual, checkedAt: now() });
+        } catch {
+          log('Catalogue stock check deferred for ' + shop.id);
+        }
+      }
+      if (index < variations.length) {
+        store.set(cursorKey, { token: cursor.token, index });
+      } else if (page.nextToken) {
+        store.set(cursorKey, { token: page.nextToken, index: 0 });
+      } else {
+        store.remove?.(cursorKey);
+        store.set('stockCatalogCompleted:' + shop.id, now());
+      }
+    }
+    return { processed, shops: connected.length };
   }
 
   async function scan() {
@@ -64,6 +127,7 @@ export function createStockWatchService({
   return {
     watch,
     scan,
+    scanCatalog,
     getState: () => ({ nextScan, scanning })
   };
 }
