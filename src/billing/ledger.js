@@ -7,10 +7,13 @@ export function calculateIssuedCredits({ user, mode, balance, paid, gifts, trial
     }
   }
   const issued = paid + (currentBonus ? 0 : gifts) + trial;
+  const standardRows = currentBonus ? usageRows.filter(row => row.creditSource !== 'bonus') : usageRows;
+  const standardCharged = standardRows.filter(row => row.state === 'charged').length;
+  const standardReserved = standardRows.filter(row => row.state === 'reserved').length;
   const expected = {
-    available: issued - counts.charged - counts.reserved,
-    held: counts.reserved,
-    used: counts.charged,
+    available: issued - standardCharged - standardReserved,
+    held: standardReserved,
+    used: standardCharged,
   };
   const bonusCharged = usageRows.filter(row => row.state === 'charged' && row.creditSource === 'bonus').length;
   const bonusHeld = usageRows.filter(row => row.state === 'reserved' && row.creditSource === 'bonus').length;
@@ -29,12 +32,12 @@ export function calculateIssuedCredits({ user, mode, balance, paid, gifts, trial
     bonus,
     bonusExpected,
     counts,
-    mismatch: balance.available !== expected.available ||
+    mismatch: Boolean(balance.available !== expected.available ||
       balance.held !== expected.held ||
       balance.used !== expected.used ||
       (currentBonus &&
         (bonus.available !== bonusExpected.available ||
           bonus.held !== bonusExpected.held ||
-          bonus.used !== bonusExpected.used)),
+          bonus.used !== bonusExpected.used))),
   };
 }
