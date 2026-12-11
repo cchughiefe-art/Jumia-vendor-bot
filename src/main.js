@@ -16,7 +16,6 @@ import { randomUUID, randomInt, createHash } from 'node:crypto';
 import { createOnboarding } from './onboarding.js';
 import { VendorProgress } from './vendor-progress.js';
 import { SellerTools } from './seller-tools.js';
-import { createServer } from 'node:http';
 import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Store } from './store.js';
@@ -2034,7 +2033,7 @@ const server = createServer(operationsHandler({
   operations, token: process.env.OPERATIONS_TOKEN,
   status: () => ({...healthSnapshot(),whatsapp:wa.online,lastOrderCheck:monitor.health.lastSuccess})
 }));
-server.listen(number('PORT', 3000, 1, 65535), process.env.HEALTH_HOST || '127.0.0.1');
+server.listen(readInteger(process.env, 'PORT', 3000, 1, 65535), process.env.HEALTH_HOST || '127.0.0.1');
 async function shutdown(code = 0) {
   if (stopped) return;
   stopped = true; c.closing=true; telegramStop.abort(); clearInterval(heartbeat); clearTimeout(timer); wa.stop(); server.close();
