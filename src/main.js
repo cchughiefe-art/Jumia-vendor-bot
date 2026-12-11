@@ -9,6 +9,7 @@ import { createTelegramClient } from './telegram/client.js';
 import { publishTelegramProfile } from './telegram/profile.js';
 import { createDashboardRefreshScheduler } from './telegram/dashboard-refresh.js';
 import { readGlobalStock, stockLabel, stockWatchTransition } from './catalog/stock.js';
+import { jumiaPhoto, catalogPhoto, money, itemMoney } from './catalog/presentation.js';
 import { networkFailureCode } from './shared/errors.js';
 import { createTelegramUpdateProcessor } from './telegram/update-context.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -1668,29 +1669,6 @@ async function pollTelegram() {
       }
     }
   } finally {await Promise.all([telegramWorkers.drain(),telegramCallbackWorkers.drain()]);}
-}
-
-function jumiaPhoto(value) {
-  if (typeof value !== 'string') return undefined;
-  try {
-    const url = new URL(value);
-    if (url.protocol === 'https:' && !url.username && !url.password && !url.port &&
-        /^(?:[a-z]{2}\.jumia\.is|vendorcenter\.jumia\.com)$/i.test(url.hostname)) return url.href;
-  } catch { /* Missing or malformed listing photo. */ }
-}
-
-function catalogPhoto(product, variant) {
-  for (const entry of [variant, product]) {
-    const images = Array.isArray(entry?.images) ? entry.images : [];
-    for (const image of [...images.filter(image => image?.primary), ...images]) {
-      const url = jumiaPhoto(image?.url);
-      if (url) return url;
-    }
-  }
-}
-
-function money(amount) {
-  return amount?.currency && amount.value != null ? amount.currency + ' ' + amount.value : 'Not provided';
 }
 
 async function sendOrderImages(chat, items) {
