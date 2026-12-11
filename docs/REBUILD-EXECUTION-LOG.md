@@ -19,6 +19,7 @@
 - Extracted per-chat Telegram dashboard refresh debounce and shutdown cleanup into `src/telegram/dashboard-refresh.js`, preserving the 30-second quiet period.
 - Extracted Jumia global-stock lookup and stock-watch transition decisions into `src/catalog/stock.js`; all existing stock update flows continue using the same lookup contract.
 - Moved network error-code normalization into `src/shared/errors.js` so startup and other adapters can share a stable error contract.
+- Extracted Telegram private-chat validation, navigation-back handling, vendor-progress observation and navigation context setup into `src/telegram/update-context.js`; the main module now delegates inbound context preparation to this adapter.
 - Added focused tests for dashboard debounce/cancellation, stock lookup/threshold transitions and network error normalization.
 - Extracted the AES-256-GCM persistence codec into `src/persistence/data-crypto.js`; the SQLite store now delegates value encryption/decryption to this module without changing the database schema or ciphertext format.
 - Extracted encrypted key/value SQL operations into `src/persistence/kv-repository.js`; `Store` delegates its `get`, `set` and `remove` operations to the repository while retaining its existing API, SQLite table and encryption codec.
