@@ -48,7 +48,10 @@ export function createStockWatchService({
       const apiForShop = getApi(shop);
       if (typeof apiForShop?.productsPage !== 'function') continue;
       const cursorKey = 'stockCatalogCursor:' + shop.id;
-      let cursor = store.get(cursorKey) || { token: undefined, index: 0 };
+      let cursor = store.get(cursorKey);
+      const completedAt = store.get('stockCatalogCompleted:' + shop.id);
+      if (!cursor && completedAt && now() - completedAt < 86400000) continue;
+      cursor ||= { token: undefined, index: 0 };
       let page;
       try {
         page = await apiForShop.productsPage(cursor.token ? { token: cursor.token } : {});
