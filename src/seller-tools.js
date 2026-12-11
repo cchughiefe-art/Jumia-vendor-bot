@@ -351,7 +351,8 @@ export class SellerTools {
     this.readyLabelJobs.add(key);
     try {
       if (channel === 'telegram') await this.reply(chat, shop.name + '\nCollecting all Ready to Ship package labels…', [home]);
-      const sheet = await readyLabelSheet(this.getApi(shop, user), shop.id, { authorize: access });
+      const labelsPerPage = Number(this.store.get('labelLayout:' + user) || 2);
+      const sheet = await readyLabelSheet(this.getApi(shop, user), shop.id, { authorize: access, labelsPerPage });
       await access();
       if (!sheet.labels) {
         const text = shop.name + '\nNo Ready to Ship labels found.';
@@ -374,11 +375,12 @@ export class SellerTools {
     const allowed = new Set(shops.map(shop=>shop.id));
     const labels = activeSavedLabels(this.store.get('labelSheet:' + user)).filter(entry => allowed.has(entry.shopId));
     this.store.set('labelSheet:' + user, labels);
+    if (action.startsWith('labelLayout')) { const count = Number(action.slice('labelLayout'.length)); if (![1,2,3,4].includes(count)) throw new Error('Choose 1 to 4 labels per A4 page.'); this.store.set('labelLayout:' + user, count); }
     if (action === 'labelClear') { this.store.remove('labelSheet:' + user); return this.reply(chat, 'Label sheet cleared.', [home]); }
     if (action === 'labelBuild') {
       const selected = labels.filter(entry => entry.selected);
       if (!selected.length) return this.reply(chat, 'Download a shipping label and tap Add to A4 label sheet first.', [home]);
-      await this.sendPdf(chat, await arrangeLabels(selected.map(entry => entry.pdf), 'pair'), 'jumia-labels-a4.pdf');
+      await this.sendPdf(chat, await arrangeLabels(selected.map(entry => entry.pdf), String(Number(this.store.get('labelLayout:' + user) || 2))), 'jumia-labels-a4.pdf');
       return this.reply(chat, 'A4 label sheet sent. Print at 100% and check barcode readability.', [home]);
     }
     const label = labels.find(entry => entry.id === id);
@@ -391,7 +393,7 @@ export class SellerTools {
     return this.reply(chat, 'Ready to Ship → A4 PDF\nChoose a shop to collect all its current labels automatically. Two labels per A4 page.\n\n' + labels.filter(entry => entry.selected).length + ' manual labels selected. Saved PDFs expire after 30 minutes.', [
       ...ready.flatMap(shop => [this.choice(user, 'readyLabels', { shopId: shop.id }, 'A4 PDF · ' + shop.name),
         ...(shop.owner === user ? [this.choice(user, 'readyLabelsWa', { shopId: shop.id }, 'A4 to WhatsApp · ' + shop.name)] : [])]),
-      row('Build manual sheet · two per page', 'labelBuild'), row('Clear saved labels', 'labelClear'), home]);
+      row('1 per A4', 'labelLayout1'), row('2 per A4', 'labelLayout2'), row('3 per A4', 'labelLayout3'), row('4 per A4', 'labelLayout4'), row('Build manual sheet', 'labelBuild'), row('Clear saved labels', 'labelClear'), home]);
   }
   async invite(user, chat, value) {
     if (!['viewer','packing'].includes(value.role)) throw new Error('Invalid staff role.');
@@ -778,7 +780,7 @@ export class SellerTools {
         const ids = new Set(names.keys());
         const entries = (this.store.get('serviceActivity') || []).filter(entry => entry.user === user || ids.has(entry.shopId));
         await this.reply(chat, entries.slice(0, 20).map(entry => new Date(entry.at).toLocaleString('en-GB', { timeZone: 'Africa/Lagos' }) + ' · ' + entry.action + '\n' + (names.get(entry.shopId) || '') + ' · By ' + entry.user + ' · ' + entry.detail).join('\n\n') || 'No recorded actions yet.', [home]);
-      } else if (['labels', 'labelCenter', 'labelAdd', 'labelBuild', 'labelClear'].includes(operation)) await this.labelAction(user, chat, operation, key);
+      } else if (['labels', 'labelCenter', 'labelAdd', 'labelBuild', 'labelClear', 'labelLayout1', 'labelLayout2', 'labelLayout3', 'labelLayout4'].includes(operation)) await this.labelAction(user, chat, operation, key);
       else if (operation === 'support') { this.flows.set(user, { kind: 'support', expires: Date.now() + 600000 }); await this.reply(chat, 'Describe your issue in one message. Leave out passwords and API tokens.', [row('My requests', 'tickets'), home]); }
       else if (operation === 'tickets') await this.tickets(user, chat);
       else if (operation === 'feed') await this.feed(user, chat, key);
