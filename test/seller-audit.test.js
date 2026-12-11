@@ -570,7 +570,7 @@ function harness(t, realLimiter = false) {
   const dir = mkdtempSync(join(tmpdir(), 'jumia-audit-'));
   const sent = [], replies = [], calls = [], logs = [];
   let handler = async () => Response.json({});
-  let context;
+  let context, pendingUpdates;
   let failTelegram = false,editError,realIds=false,nextMessageId=900;
   const fetcher = async (url, options = {}) => {
     const value = String(url);
@@ -582,7 +582,9 @@ function harness(t, realLimiter = false) {
       if(method==='editMessageText'&&editError)return Response.json({ok:false,description:editError.description},{status:editError.status});
       if (method === 'getUpdates') {
         context.audit.stop.abort();
-        return Response.json({ ok: true, result: [] });
+        const result = pendingUpdates || [];
+        pendingUpdates = undefined;
+        return Response.json({ ok: true, result });
       }
       return Response.json({ ok: true, result: method==='sendMessage'&&realIds?{message_id:nextMessageId++}:true });
     }
@@ -626,26 +628,15 @@ function harness(t, realLimiter = false) {
   }
   async function dispatch(messages) {
     let update = 1;
-    const updates = messages.map(entry => {
+    pendingUpdates = messages.map(entry => {
       const id = entry.user || user;
       const message = { from: { id }, chat: { id, type: 'private' }, text: entry.text, message_id: update };
       return { update_id: update++, ...(entry.action
         ? { callback_query: { from: { id }, id: String(update), data: entry.action, message } }
         : { message }) };
     });
-    const actual = context.fetch;
-    let delivered = false;
-    context.fetch = async (url, options) => {
-      if (String(url).endsWith('/getUpdates') && !delivered) {
-        delivered = true;
-        // End this one-shot polling simulation after returning its fixture batch.
-        // Aborting here lets pollTelegram finish the batch and exit without a
-        // second mocked network request or a retry loop.
-        app.stop.abort();
-        return Response.json({ ok: true, result: updates });
-      }
-      return actual(url, options);
-    };
+    // createTelegramClient receives the injected fetcher directly. Supply the
+    // one-shot fixture through that fetcher, rather than replacing global fetch.
     await app.pollTelegram();
   }
   return { app, connect, sent, replies, calls, logs, dispatch, dir, realMessageIds:()=>{realIds=true;},editError:(description,status=400)=>{editError=description?{description,status}:undefined;},failTelegram: () => { failTelegram = true; }, recoverTelegram: () => { failTelegram = false; }, setHandler: fn => { handler = fn; } };
