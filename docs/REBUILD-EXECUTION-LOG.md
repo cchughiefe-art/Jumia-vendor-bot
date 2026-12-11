@@ -36,6 +36,12 @@
 - Added ledger tests for charged/reserved/released credits, separate gifted-credit holds and counter mismatches.
 - Investigated the long-running CI test step: the health-server test left Node fetch keep-alive connections open, preventing the test runner from exiting. Updated teardown to close all server connections before awaiting server shutdown.
 
+### Additional extraction and integration fixes
+- Extracted stock-watch registration and scheduled low-stock transition delivery into `src/catalog/stock-watches.js`; retained the five-minute scan cadence, 20-SKU limit, transition-only alerts and persisted watch state behind injected dependencies.
+- Added stock-watch service tests for registration, validation, disabling, scan throttling, low-stock transitions and per-watch failure isolation.
+- Extracted fulfillment item filtering, cross-item shipment-provider intersection and pending-unpacked selection into `src/orders/fulfillment-selection.js`, with tests for shop scoping and provider consistency.
+- Updated the composition root to inject the Jumia API into all global-stock reads. The previous extracted helper required the API adapter but several call sites omitted it, which caused stock reads to fail and be silently deferred; all affected call sites now pass the correct shop-scoped or platform API.
+
 ### Verification status
 - Repository changes are committed to the rebuild branch.
 - A GitHub Actions run has not yet been returned for the current branch head. Do not treat this milestone as CI-verified or production-ready.
