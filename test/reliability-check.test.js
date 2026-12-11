@@ -13,7 +13,7 @@ test('reliability check imports fresh storage health and reports current issues'
 test('reliability check ignores stale watchdog events',async()=>{
  const calls=[];
  const service=createReliabilityCheck({readFile:async()=>JSON.stringify({at:1}),resolve:(...x)=>x.join('/'),
-  store:{set(){}},healthSnapshot:()=>({issues:[]}),ownerIncidents:{tick:async issues=>calls.push(issues)},now:()=>100000});
+  store:{set(){}},healthSnapshot:()=>({issues:[]}),ownerIncidents:{tick:async issues=>calls.push(issues)},now:()=>400000});
  await service.checkReliability();
  assert.deepEqual(calls,[[]]);
 });
