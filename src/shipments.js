@@ -30,20 +30,28 @@ export function observeShipment(store, shop, orderId, number, items, now=Date.no
       queueCancellation(store,shop,orderId,number,items,now,{legacyId:same?legacyId:undefined,eventId:record.cancellationId});record.lastUpdate='cancellation';
     }
     const statusKey='shipmentEvent:'+shop.id+':'+orderId+':'+record.sequence;
-    // Send one detailed Ready to Ship update per order. Tracking-number changes,
-    // later courier statuses and repeated scans must not create more messages.
-    if(!cancellationEvent&&readyTransition) {
-      const lines=['🚚 Ready to Ship · '+shop.name,'Order '+number,'Status: READY_TO_SHIP',
-        ...items.map(item=>[
-          item.product?.name||item.product?.sellerSku||'Item',
-          item.product?.variation,
-          item.product?.sellerSku?'SKU: '+item.product.sellerSku:null,
-          'Qty: '+(item.quantity??1),
-          'Paid: '+(item.paidPriceLocal??item.paidPrice??'Not provided'),
-          shipmentStatuses[orderStatus(item.status)]||item.status||'Unknown',
-          item.trackingNumber?'Tracking: '+item.trackingNumber:null
-        ].filter(Boolean).join(' · ')),
-        'Open Orders for the latest details.'];
+    const changedStatuses=states.filter(item=>oldStates.some(old=>old.id===item.id&&orderStatus(old.status)!==item.status));
+    const initialStatus=states.some(item=>!['PENDING','READY_TO_SHIP','UNKNOWN'].includes(item.status));
+    const statusEvent=readyTransition||Boolean(previous&&changedStatuses.some(item=>!['PENDING','UNKNOWN'].includes(item.status)))||
+      (!previous&&initialStatus)||(same&&previous.lastUpdate==='status')||(Boolean(previous&&!previous.updatesVersion&&initialStatus));
+    if(!cancellationEvent&&statusEvent) {
+      const ready=readyTransition;
+      const lines=ready
+        ? ['🚚 Ready to Ship · '+shop.name,'Order '+number,'Status: READY_TO_SHIP',
+          ...items.map(item=>[
+            item.product?.name||item.product?.sellerSku||'Item',
+            item.product?.variation,
+            item.product?.sellerSku?'SKU: '+item.product.sellerSku:null,
+            'Qty: '+(item.quantity??1),
+            'Paid: '+(item.paidPriceLocal??item.paidPrice??'Not provided'),
+            shipmentStatuses[orderStatus(item.status)]||item.status||'Unknown',
+            item.trackingNumber?'Tracking: '+item.trackingNumber:null
+          ].filter(Boolean).join(' · ')),
+          'Open Orders for the latest details.']
+        : ['Jumia order update · '+shop.name,'Order '+number,'Status: '+[...new Set(states.map(item=>shipmentStatuses[item.status]||item.status))].join(', '),
+          ...items.map(item=>[item.product?.name||item.product?.sellerSku||'Item',item.product?.variation,
+            shipmentStatuses[orderStatus(item.status)]||item.status||'Unknown',item.trackingNumber?'Tracking: '+item.trackingNumber:null].filter(Boolean).join(' · ')),
+          'Open Orders for the latest details. This update uses no order credit.'];
       queueOrderUpdate(store,shop,orderId,number,lines.join('\n').slice(0,1800),statusKey,'status',now,same?legacyId:undefined);
       record.lastUpdate='status';
     }
