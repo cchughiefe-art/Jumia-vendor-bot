@@ -29,7 +29,7 @@ function fixture(label, count = 4) {
   };
   return { api, writes, queries, rows };
 }
-test('collects all queue pages, deduplicates reconciliation and puts two labels per A4 page', async () => {
+test('collects all queue pages, deduplicates reconciliation and puts selectable labels per A4 page', async () => {
   const f = fixture(await pdf()), result = await readyLabelSheet(f.api, shop);
   assert.equal(result.orders, 4); assert.equal(result.labels, 4); assert.equal(result.pages, 2);
   assert.equal(f.writes.length, 4); assert.equal(f.queries.length, 3);
@@ -73,9 +73,9 @@ test('never returns a partial sheet after a later-page failure or access revocat
 test('two-up layout preserves rotated source pages, uses overflow A4 sheets, and rejects multipage packages', async () => {
   const labels = await Promise.all([0, 90, 180, 270].map(rotation => pdf(rotation)));
   for (const count of [1, 2, 3, 4, 5, 80]) {
-    const out = await arrangeLabels(Array.from({ length: count }, (_, i) => labels[i % 4]), 'pair');
+    const out = await arrangeLabels(Array.from({ length: count }, (_, i) => labels[i % 4]), '2');
     const doc = await PDFDocument.load(out); assert.equal(doc.getPageCount(), Math.ceil(count / 2));
   }
-  await assert.rejects(arrangeLabels([await pdf(0, 2)], 'pair'), /exactly one/);
-  await assert.rejects(arrangeLabels(Array(81).fill(labels[0]), 'pair'), /eighty/);
+  await assert.rejects(arrangeLabels([await pdf(0, 2)], '2'), /exactly one/);
+  await assert.rejects(arrangeLabels(Array(81).fill(labels[0]), '2'), /eighty/);
 });
