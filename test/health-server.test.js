@@ -10,7 +10,10 @@ test('health server exposes liveness and readiness without exposing operations',
     status: () => ({ live: true, ready: false, healthy: true, issues: ['warming'] })
   });
   await once(server, 'listening');
-  t.after(() => new Promise(resolve => server.close(resolve)));
+  t.after(() => {
+    server.closeAllConnections();
+    return new Promise(resolve => server.close(resolve));
+  });
   const address = server.address();
   const base = 'http://127.0.0.1:' + address.port;
   const live = await fetch(base + '/livez');
