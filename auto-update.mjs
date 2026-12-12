@@ -19,9 +19,11 @@ import { fileURLToPath } from "node:url";
 import { loadEnvFile } from "node:process";
 import { setTimeout as delay } from "node:timers/promises";
 
-const REPO = "cchughiefe-art/jumia-whatsapp-bot";
+const REPO = "cchughiefe-art/Jumia-vendor-bot";
+export const DEFAULT_UPDATE_INTERVAL_SECONDS = 30;
+export const MIN_UPDATE_INTERVAL_SECONDS = 30;
 export const allowedPath = (p) =>
-  /^(package(?:-lock)?\.json|release\.json|auto-update\.mjs|(?:src|test)\/[A-Za-z0-9_./-]+\.js)$/.test(
+  /^(package(?:-lock)?\.json|release\.json|auto-update\.mjs|start\.mjs|(?:src|test)\/[A-Za-z0-9_./-]+\.(?:js|mjs|json))$/.test(
     p,
   ) && !p.split("/").some((x) => !x || x === ".." || x === ".");
 export const gitBlobHash = (bytes) =>
@@ -83,7 +85,7 @@ export async function stageRelease(
       throw Error("Incomplete repository tree");
     const entries = tree.tree.filter((x) => allowedPath(x.path));
     if (
-      entries.length > 150 ||
+      entries.length > 300 ||
       !["package.json", "package-lock.json", "src/main.js"].every((p) =>
         entries.some((x) => x.path === p),
       )
@@ -109,7 +111,7 @@ export async function stageRelease(
     const pkg = JSON.parse(await readFile(join(temp, "package.json"), "utf8"));
     if (pkg.type !== "module") throw Error("Unsupported package format");
     await run("npm", ["ci", "--omit=dev", "--no-audit", "--no-fund"], temp);
-    for (const entry of entries.filter((x) => x.path.endsWith(".js")))
+    for (const entry of entries.filter((x) => x.path.endsWith(".js") || x.path.endsWith(".mjs")))
       await run(process.execPath, ["--check", entry.path], temp);
     if (!entries.some((entry) => entry.path.startsWith("test/")))
       throw Error("Release has no verification suite");
@@ -268,9 +270,9 @@ export async function main() {
     throw Error(
       "Set GITHUB_UPDATE_TOKEN in .env to a fine-grained token with Contents: Read-only for this repository.",
     );
-  const seconds = Number(process.env.AUTO_UPDATE_SECONDS || 300);
-  if (!Number.isInteger(seconds) || seconds < 60 || seconds > 86400)
-    throw Error("AUTO_UPDATE_SECONDS must be 60–86400");
+  const seconds = Number(process.env.AUTO_UPDATE_SECONDS || DEFAULT_UPDATE_INTERVAL_SECONDS);
+  if (!Number.isInteger(seconds) || seconds < MIN_UPDATE_INTERVAL_SECONDS || seconds > 86400)
+    throw Error("AUTO_UPDATE_SECONDS must be 30–86400");
   const stateFile = join(root, ".updates", "state.json");
   await mkdir(dirname(stateFile), { recursive: true, mode: 0o700 });
   let state = {};
@@ -424,13 +426,14 @@ export async function main() {
   };
   process.on("SIGTERM", shutdown);
   process.on("SIGINT", shutdown);
-  if (!current || (await releaseCompatible(root, releasePath(current)))) {
+  if (current && (await releaseCompatible(root, releasePath(current)))) {
     await waitForLease(root);
     launch(current);
-  } else
+  } else if (current) {
     console.error(
       "Stored release cannot read this database; waiting for a compatible update",
     );
+  }
   console.log(
     `GitHub automatic updates enabled; checking every ${seconds} seconds.`,
   );
@@ -451,6 +454,17 @@ export async function main() {
   },15000);
   await check();
   if (stopped) return;
+  // On first boot, stage and verify the current main commit before starting it.
+  // If GitHub is temporarily unavailable, fall back only to the locally installed
+  // release after confirming that it can read the current database schema.
+  if (!child) {
+    if (await releaseCompatible(root, root)) {
+      await waitForLease(root);
+      launch(null);
+    } else {
+      throw Error("No schema-compatible application release is available");
+    }
+  }
   timer = setInterval(async () => {
     await check();
     if (

@@ -21,6 +21,20 @@ This release hardens the existing Telegram SaaS. It is **not a certification of 
 - Updated updater code stages and tests a release before publishing it. Installer/test subprocesses receive a minimal environment, without application credentials. Existing startup-crash rollback remains. This is not a canary rollout or a full live integration test.
 - Docker configuration drops Linux capabilities, uses a read-only root filesystem, restricts temporary storage and checks local process liveness. Data remains on its writable volume.
 
+## Automatic GitHub updates
+
+The bot can deploy verified commits from this repository's `main` branch every 30 seconds. It does not deploy unmerged pull requests.
+
+1. Create a GitHub fine-grained personal access token restricted to **cchughiefe-art/Jumia-vendor-bot**, with **Contents: Read-only** permission. No write permission is required.
+2. Add `GITHUB_UPDATE_TOKEN` to the Nervox service environment. Do not paste the token into chat, commit it, or put it in a public file. It may also be set in the private `.env` file.
+3. Set `AUTO_UPDATE_SECONDS=30` (or leave it unset; 30 seconds is the default).
+4. Restart the service once using the updated `start.mjs` and `auto-update.mjs`. The updater then runs as the parent process and launches the application from a separately staged release directory.
+5. Check startup logs for `GitHub automatic updates enabled; checking every 30 seconds.` A successful rollout logs `UPDATE COMPLETE:` followed by the deployed commit.
+
+The updater downloads only allowlisted application, test and runtime manifest files. It verifies Git blob hashes, installs locked production dependencies, syntax-checks JavaScript modules and runs the complete test suite before activation. It keeps `.env`, SQLite data, backups and WhatsApp authentication files outside the staged release. A pre-release SQLite backup is made before switching. Candidate readiness must report the exact commit SHA; otherwise the updater attempts a schema-compatible rollback. A failed commit is not retried on every poll; a later new commit can be evaluated.
+
+The updater needs outbound HTTPS access to `api.github.com` and npm's package registry for new releases. A 30-second check does not mean a release is ready in 30 seconds: installation, tests and health verification can take longer. Keep the existing Nervox restart policy enabled so the supervisor itself is restarted if the host stops it. The updater does not merge pull requests or deploy feature branches.
+
 ## Server configuration
 
 1. Retain the current `DATA_KEY` separately from the database, with restricted access. Never regenerate it during an upgrade.
