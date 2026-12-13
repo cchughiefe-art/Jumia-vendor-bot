@@ -9,7 +9,7 @@ export function createProductImageUploader({ telegramClient, cloudName, apiKey, 
     if (!configured) throw new Error('Product photo upload is not configured. Use a public HTTPS image link instead.');
     const image = await telegramClient.downloadFile(fileId);
     if (!image?.buffer?.length || image.buffer.length > MAX_IMAGE_BYTES) throw new Error('The photo must be smaller than 10 MB.');
-    if (!/^image\/(jpeg|png|webp|tiff)$/.test(image.mimeType || '')) throw new Error('Send a JPG, PNG or TIFF product photo.');
+    if (!/^image\/(jpeg|png|tiff)$/.test(image.mimeType || '')) throw new Error('Send a JPG, PNG or TIFF product photo.');
     const timestamp = Math.floor(now() / 1000);
     const signatureBase = 'folder=' + FOLDER + '&timestamp=' + timestamp;
     const signature = createHmac('sha1', apiSecret).update(signatureBase).digest('hex');
