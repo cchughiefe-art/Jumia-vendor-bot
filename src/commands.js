@@ -28,12 +28,21 @@ export class Commands {
     if (command === 'help') return HELP;
     if (command === 'health') {
       const replyCounts = Object.fromEntries(this.store.db.prepare('SELECT state,COUNT(*) n FROM telegram_replies GROUP BY state').all().map(row => [row.state, row.n]));
-      const lastFailure = this.store.db.prepare(`
-        SELECT r.attempts, r.created, r.available, a.code, a.updated
+      const deadDiagnostics = this.store.db.prepare(`
+        SELECT
+          COUNT(*) AS total,
+          SUM(CASE WHEN a.id IS NOT NULL THEN 1 ELSE 0 END) AS tracked,
+          SUM(CASE WHEN a.id IS NULL THEN 1 ELSE 0 END) AS untracked
         FROM telegram_replies r
         LEFT JOIN alert_deliveries a ON a.id = 'telegram:' || r.id
         WHERE r.state = 'dead'
-        ORDER BY COALESCE(a.updated, r.created) DESC, r.id DESC
+      `).get();
+      const lastFailure = this.store.db.prepare(`
+        SELECT r.attempts, r.created, r.last_code, r.last_status, a.code AS alert_code, a.updated
+        FROM telegram_replies r
+        LEFT JOIN alert_deliveries a ON a.id = 'telegram:' || r.id
+        WHERE r.state = 'dead'
+        ORDER BY r.created DESC, r.id DESC
         LIMIT 1
       `).get();
       return JSON.stringify({
@@ -45,8 +54,11 @@ export class Commands {
         telegramReplies: {
           pending: replyCounts.pending || 0,
           dead: replyCounts.dead || 0,
+          deadTracked: deadDiagnostics.tracked || 0,
+          deadUntracked: deadDiagnostics.untracked || 0,
           lastFailure: lastFailure ? {
-            code: lastFailure.code || 'UNKNOWN',
+            code: lastFailure.last_code || lastFailure.alert_code || 'LEGACY_UNKNOWN',
+            httpStatus: lastFailure.last_status ?? null,
             attempts: lastFailure.attempts,
             createdAt: new Date(lastFailure.created).toISOString(),
             lastUpdatedAt: lastFailure.updated ? new Date(lastFailure.updated).toISOString() : null
