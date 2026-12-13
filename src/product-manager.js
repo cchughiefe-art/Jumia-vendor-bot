@@ -474,7 +474,9 @@ export class ProductManager {
       }
       await this.shop(user,d.shopId,true);
       d.attempted=true;d.attemptedAt=Date.now();this.t.store.set(this.bulkKey(user),d);
-      const result=await api.request('/feeds/products/'+d.kind,{method:'POST',body:{shopId:shop.id,products:d.items.map(x=>x.payload)}});
+      const products=d.items.map(x=>x.payload);
+      const body=d.kind==='stock'?{products}:{shopId:shop.id,products};
+      const result=await api.request('/feeds/products/'+d.kind,{method:'POST',body});
       if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(result.feedId||''))throw Error('No valid feed reference returned. Check Vendor Center before retrying.');
       d.submitted=result.feedId;this.t.store.set(this.bulkKey(user),d);
       this.t.store.set('toolFeed:'+result.feedId,{createdAt:Date.now(),user,shopId:shop.id,kind:'Bulk product '+d.kind,variants:d.items.map(x=>({id:x.id,sku:x.sku,target:x.target})),target:d.items.length});
