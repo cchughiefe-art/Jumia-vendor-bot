@@ -301,7 +301,7 @@ test('bulk price supports different values per SKU and preserves the global pric
   await f.tools.catalog.bulkStart(user,user,shopId);
   await f.tap('Bulk price');
   await f.tap('Different value');
-  await f.tools.handle(user,user,'GLASS=9500\\nGLASS2=10200');
+  await f.tools.handle(user,user,'GLASS=9500\nGLASS2=10200');
   assert.match(f.replies.at(-1).text,/NGN 8000 → NGN 9500/);
   assert.match(f.replies.at(-1).text,/GLASS2: NGN 8000 → NGN 10200/);
   await f.tap('Confirm all');
@@ -323,7 +323,7 @@ test('shared bulk stock value applies to every selected SKU',async t=>{
   const f=fixture(t);
   f.api.variation=async sku=>{const current=structuredClone(f.current);current.variation.sellerSku=sku;if(sku==='GLASS2')current.variation.id='55555555-5555-5555-5555-555555555555';return current;};
   await f.tools.catalog.bulkStart(user,user,shopId);await f.tap('Bulk stock');await f.tap('Same value');
-  await f.tools.handle(user,user,'GLASS\\nGLASS2');await f.tools.handle(user,user,'18');await f.tap('Confirm all');
+  await f.tools.handle(user,user,'GLASS\nGLASS2');await f.tools.handle(user,user,'18');await f.tap('Confirm all');
   const write=f.requests.find(r=>r.options.method==='POST');
   assert.deepEqual(write.options.body.products.map(x=>[x.sellerSku,x.stock]),[['GLASS',18],['GLASS2',18]]);
 });
