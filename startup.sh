@@ -44,7 +44,7 @@ if [ ! -f .env ]; then
   exit 1
 fi
 
-npm ci --ignore-scripts
+npm ci
 pm2 delete jumia-bot >/dev/null 2>&1 || true
 pm2 start start.mjs --name "jumia-bot" --interpreter node
 pm2 save
