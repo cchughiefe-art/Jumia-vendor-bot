@@ -51,3 +51,30 @@ test('Telegram client rejects missing credentials before making a request', asyn
   const client = createTelegramClient({ token: '', stopSignal: new AbortController().signal });
   await assert.rejects(client.call('sendMessage', {}), /token/);
 });
+
+
+test('Telegram client downloads a validated photo file without exposing its URL',async()=>{
+  const calls=[];
+  const client=createTelegramClient({
+    token:'private-token',stopSignal:new AbortController().signal,
+    fetchImpl:async(url,options)=>{
+      calls.push({url,options});
+      if(url.endsWith('/getFile'))return Response.json({ok:true,result:{file_path:'photos/photo.jpg',file_size:4}});
+      return new Response(new Uint8Array([1,2,3,4]),{status:200,headers:{'content-type':'image/jpeg','content-length':'4'}});
+    }
+  });
+  const result=await client.downloadFile('file-id');
+  assert.deepEqual([...result.buffer],[1,2,3,4]);
+  assert.equal(result.mimeType,'image/jpeg');
+  assert.match(calls[0].url,/getFile$/);
+  assert.match(calls[1].url,/file\/botprivate-token\/photos\/photo.jpg$/);
+  assert.equal(calls[1].options.redirect,'error');
+});
+
+test('Telegram client rejects unsafe or oversized photo file metadata',async()=>{
+  const client=createTelegramClient({
+    token:'private-token',stopSignal:new AbortController().signal,
+    fetchImpl:async()=>Response.json({ok:true,result:{file_path:'../secret',file_size:1}})
+  });
+  await assert.rejects(client.downloadFile('file-id'),/valid photo file/);
+});
