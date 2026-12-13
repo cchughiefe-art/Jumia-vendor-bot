@@ -41,5 +41,22 @@ export function createTelegramClient({ token, stopSignal, fetchImpl = fetch, wai
     return data.result;
   }
 
-  return Object.freeze({ call });
+  async function downloadFile(fileId) {
+    if (typeof fileId !== 'string' || !fileId) throw new Error('Telegram photo is missing its file ID');
+    const file = await call('getFile', { file_id: fileId });
+    if (!file?.file_path || file.file_path.startsWith('/') || file.file_path.includes('..')) throw new Error('Telegram did not return a valid photo file');
+    if (Number(file.file_size) > 10 * 1024 * 1024) throw new Error('The photo must be smaller than 10 MB.');
+    const response = await fetchImpl('https://api.telegram.org/file/bot' + token + '/' + file.file_path, {
+      method: 'GET', redirect: 'error',
+      signal: AbortSignal.any([stopSignal, AbortSignal.timeout(60000)])
+    });
+    if (!response.ok) throw new Error('Telegram photo download failed');
+    const length = Number(response.headers.get('content-length'));
+    if (Number.isFinite(length) && length > 10 * 1024 * 1024) throw new Error('The photo must be smaller than 10 MB.');
+    const buffer = Buffer.from(await response.arrayBuffer());
+    if (!buffer.length || buffer.length > 10 * 1024 * 1024) throw new Error('The photo must be smaller than 10 MB.');
+    return { buffer, mimeType: response.headers.get('content-type')?.split(';')[0]?.toLowerCase() || 'image/jpeg' };
+  }
+
+  return Object.freeze({ call, downloadFile });
 }
