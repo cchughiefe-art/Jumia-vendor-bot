@@ -4,6 +4,7 @@ import { apiDate } from './jumia.js';
 export const HELP = `Jumia WhatsApp controls
 !j help
 !j health
+!j clean-replies — remove untracked dead Telegram replies
 !j orders [STATUS] — last 7 days, up to 10
 !j items ORDER_UUID
 !j labels [SHOP_UUID] — Ready to Ship labels, four per A4 page
@@ -26,6 +27,12 @@ export class Commands {
     const [prefix, command = 'help', ...a] = text.trim().split(/\s+/);
     if (prefix !== '!j') return null;
     if (command === 'help') return HELP;
+    if (command === 'clean-replies') {
+      if (a.length) throw new Error('Use !j clean-replies with no extra arguments.');
+      const result = this.store.cleanLegacyDeadReplies();
+      return 'Cleanup complete. Removed ' + result.deleted + ' untracked dead Telegram replies. ' +
+        result.remainingDead + ' dead replies remain; tracked failures were not changed.';
+    }
     if (command === 'health') {
       const replyCounts = Object.fromEntries(this.store.db.prepare('SELECT state,COUNT(*) n FROM telegram_replies GROUP BY state').all().map(row => [row.state, row.n]));
       const deadDiagnostics = this.store.db.prepare(`
