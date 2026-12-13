@@ -31,9 +31,21 @@ test('callback back navigation is resolved before progress and body dispatch', a
   assert.equal(h.contexts[0].messageId, 12);
   assert.equal(h.calls[3][1].callback_query.data, 'tools:home');
 });
-test('seller flow text restores the dashboard message context', async () => {
+test('seller flow text starts the next prompt beneath the user reply', async () => {
   const h = setup({ flow: true, menuMessageId: 91 });
   const incoming = { message: { from: { id: 42 }, chat: { id: 42, type: 'private' }, text: '123456' } };
+  await h.process(incoming);
+  assert.equal(h.contexts[0].messageId, undefined);
+});
+test('seller flow photos also start the next prompt beneath the user message', async () => {
+  const h = setup({ flow: true, menuMessageId: 91 });
+  const incoming = { message: { from: { id: 42 }, chat: { id: 42, type: 'private' }, photo: [{ file_id: 'photo-id' }] } };
+  await h.process(incoming);
+  assert.equal(h.contexts[0].messageId, undefined);
+});
+test('button callbacks keep editing the menu message', async () => {
+  const h = setup({ flow: true, menuMessageId: 91 });
+  const incoming = { callback_query: { id: 'c2', data: 'tools:catalog', from: { id: 42 }, message: { text: 'Panel', message_id: 91, chat: { id: 42, type: 'private' } } } };
   await h.process(incoming);
   assert.equal(h.contexts[0].messageId, 91);
 });
