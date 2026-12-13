@@ -189,13 +189,13 @@ export class ProductManager {
     d.categoryBrowse={path:[...path]};this.save(user,d,{checkpoint:false});
     const buttons=children.slice(0,80).map(name=>this.t.choice(user,'catalogCategoryBrowse',{draft:d.id,path:[...path,name]},name));
     let message='Browse Jumia categories';
-    if(path.length)message+='\\n'+path.join(' > ');
-    if(children.length)message+='\\nChoose the next category level.';
+    if(path.length)message+='\n'+path.join(' > ');
+    if(children.length)message+='\nChoose the next category level.';
     if(exact){
-      message+='\\n\\nFinal category found. Confirm this exact category before continuing:';
+      message+='\n\nFinal category found. Confirm this exact category before continuing:';
       buttons.push(this.t.choice(user,'catalogCategory',{draft:d.id,item:exact.item},'Confirm '+exact.item.name));
     }
-    if(!children.length&&!exact)message+='\\nNo further categories were found here. Go back and choose another branch.';
+    if(!children.length&&!exact)message+='\nNo further categories were found here. Go back and choose another branch.';
     buttons.push(this.t.choice(user,'catalogCategoryBrowseBack',{draft:d.id,path:path.length?path.slice(0,-1):[]},path.length?'⬅️ Back':'⬅️ Back to product category search'));
     return this.t.reply(chat,message,[...buttons,home]);
   }
