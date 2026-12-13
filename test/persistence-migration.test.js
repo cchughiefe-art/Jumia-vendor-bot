@@ -35,7 +35,7 @@ test('version-one database migration preserves encrypted vendor data, credits an
 
   let store = new Store(dataDir, encodedKey);
   t.after(() => { store.close(); rmSync(dir, { recursive: true, force: true }); });
-  assert.equal(store.db.prepare('PRAGMA user_version').get().user_version, 2);
+  assert.equal(store.db.prepare('PRAGMA user_version').get().user_version, 3);
   assert.deepEqual(store.get('billingAccount:200'), account);
   assert.deepEqual({ ...store.db.prepare('SELECT available,held,used FROM billing_credits WHERE user=?').get('200') }, {
     available: 22, held: 1, used: 0
