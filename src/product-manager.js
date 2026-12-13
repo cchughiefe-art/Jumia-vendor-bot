@@ -82,7 +82,7 @@ export class ProductManager {
     const resumable=saved&&!draft.submitted&&!draft.attempted;
     return this.t.reply(chat, shop.name + '\nManage products', [
       this.t.choice(user, 'catalogList', { shopId: shop.id }, 'Browse products'),
-      ...(shop.owner === user || user===this.t.owner ? [this.t.choice(user, 'catalogBulkStart', { shopId: shop.id }, 'Select products for bulk price change')] : []),
+      ...(shop.owner === user || user===this.t.owner ? [this.t.choice(user, 'catalogBulkPriceStart', { shopId: shop.id }, 'Select products for bulk price change')] : []),
       this.t.choice(user, 'search', shop.id, 'Search products'),
       ...(shop.owner === user || user===this.t.owner ? [this.t.choice(user, 'catalogBulkStart', { shopId: shop.id }, 'Bulk price / stock changes')] : []),
       ...(shop.owner === user || user===this.t.owner ? [this.t.choice(user, 'catalogNew', { shopId: shop.id }, 'Add a product'),
@@ -296,6 +296,7 @@ export class ProductManager {
     if(operation==='catalogEdit'||operation==='catalogPrice'||operation==='catalogStatus')return this.edit(user,chat,operation,value);
     if(operation==='catalogSubmit')return this.submit(user,chat,value);
     if(operation==='catalogBulkStart')return this.bulkStart(user,chat,value.shopId);
+    if(operation==='catalogBulkPriceStart')return this.bulkPriceStart(user,chat,value.shopId);
     if(operation.startsWith('catalogBulk'))return this.bulkSelect(user,chat,operation,value);
     const d=this.draft(user);await this.shop(user,d.shopId,true);
     if(d.id!==value.draft||d.attempted)throw Error('This draft selection expired. Resume your current draft.');
@@ -363,6 +364,19 @@ export class ProductManager {
     return d;
   }
   async bulkStart(user,chat,shopId){
+    const shop=await this.shop(user,shopId,true);
+    const previous=this.t.store.get(this.bulkKey(user));
+    if(previous?.attempted&&!previous.submitted)throw Error('A previous bulk write has an uncertain result. Review Operations needing review before starting another bulk update.');
+    this.t.flows.delete(user);
+    const d={id:randomUUID(),shopId,stage:'operation',items:[],expires:Date.now()+1800000};
+    this.t.store.set(this.bulkKey(user),d);
+    return this.t.reply(chat,shop.name+'\nBulk update\nChoose what to change.',[
+      this.t.choice(user,'catalogBulkOperation',{id:d.id,kind:'price'},'Bulk price'),
+      this.t.choice(user,'catalogBulkOperation',{id:d.id,kind:'stock'},'Bulk stock'),
+      home
+    ]);
+  }
+  async bulkPriceStart(user,chat,shopId){
     const shop=await this.shop(user,shopId,true);
     const previous=this.t.store.get(this.bulkKey(user));
     if(previous?.attempted&&!previous.submitted)throw Error('A previous bulk write has an uncertain result. Review Operations needing review before starting another bulk update.');
