@@ -17,13 +17,22 @@ const finishSearch=async f=>{const task=f.tools.catalog.searches.get(user)?.task
 function searchDraft(f,step='brandSearch',name='Jamax Maxbuds7 Wireless Earbuds Black'){
   f.tools.catalog.save(user,{id:'search-draft-123',shopId,mode:'create',step,data:{name:{value:name},attributes:[]}});
 }
-test('Resume draft is offered only for a usable draft in the selected shop',async t=>{
+test('product creation is hidden temporarily while existing product tools remain available and saved drafts are preserved',async t=>{
   const f=fixture(t),shop=await f.tools.catalog.shop(user,shopId);
-  const hasResume=()=>f.replies.at(-1).buttons.flat().some(b=>b.text==='Resume product draft');
-  await f.tools.catalog.menu(user,user,shop);assert.equal(hasResume(),false);
-  searchDraft(f);await f.tools.catalog.menu(user,user,shop);assert.equal(hasResume(),true);
-  const d=f.tools.catalog.draft(user);f.tools.catalog.save(user,{...d,attempted:true});
-  await f.tools.catalog.menu(user,user,shop);assert.equal(hasResume(),false);
+  searchDraft(f);
+  const saved=f.tools.catalog.draft(user);
+  await f.tools.catalog.menu(user,user,shop);
+  const buttons=f.replies.at(-1).buttons.flat();
+  assert.ok(!buttons.some(b=>/Add a product|Resume product draft|Check last product update|Review uncertain submission/.test(b.text)));
+  assert.ok(buttons.some(b=>b.text==='Browse products'));
+  assert.ok(buttons.some(b=>b.text==='Search products'));
+  assert.ok(buttons.some(b=>b.text==='Bulk price / stock changes'));
+  assert.deepEqual(f.tools.catalog.draft(user),saved);
+  const stale=buttons.find(b=>b.callback_data?.includes('catalogNew'));
+  assert.equal(stale,undefined);
+  await f.tools.catalog.select(user,user,'catalogNew',{shopId});
+  assert.match(f.replies.at(-1).text,/temporarily unavailable.*category selection/s);
+  assert.deepEqual(f.tools.catalog.draft(user),saved);
 });
 
 test('earbuds and wireless earphones suggest real headset categories, never fabricated category codes',()=>{
