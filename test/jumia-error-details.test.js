@@ -6,7 +6,7 @@ test('Jumia order API errors retain a short sanitized validation message', async
   const api = new Jumia(
     { clientId: 'client', refreshToken: 'refresh', country: 'NG', shopId: 'shop' },
     { get: () => ({ access_token: 'access', expiresAt: Date.now() + 3600000 }) },
-    async () => Response.json({ message: 'Invalid updatedAfter date\\nformat' }, { status: 400 })
+    async () => Response.json({ message: 'Invalid updatedAfter date\nformat' }, { status: 400 })
   );
   await assert.rejects(async () => {
     for await (const page of api.orders({ updatedAfter: '2026-12-01 00:00:00', updatedBefore: '2026-12-13 00:00:00' })) void page;
