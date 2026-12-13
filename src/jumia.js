@@ -203,7 +203,7 @@ export class Jumia {
           : typeof details?.error_description === "string"
             ? details.error_description
             : "";
-        const reason = rawReason.replace(/[\\u0000-\\u001f\\u007f]/g, " ").replace(/\\s+/g, " ").trim().slice(0, 250);
+        const reason = rawReason.replace(/[\x00-\x1f\x7f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 250);
         if (reason) {
           error.detail = reason;
           error.message += " — " + reason;
