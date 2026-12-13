@@ -202,6 +202,8 @@ test('category browser walks Jumia category paths one level at a time and suppor
   assert.ok(f.replies.at(-1).buttons.flat().some(b=>b.text==='Lighting'));
   await f.tap('Lighting');
   await f.tap('Novelty Lighting');
+  assert.ok(f.replies.at(-1).buttons.flat().some(button=>button.text==='Book Lights'));
+  await f.tap('Book Lights');
   assert.match(f.replies.at(-1).text,/Home & Office > Lighting > Novelty Lighting > Book Lights/);
   assert.ok(f.replies.at(-1).buttons.flat().some(b=>b.text==='Confirm Book Lights'));
   assert.equal(f.tools.catalog.draft(user).data.category,undefined);
