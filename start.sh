@@ -13,6 +13,5 @@ if [ ! -f .env ]; then
   exit 1
 fi
 
-npm install --package-lock-only --ignore-scripts
 npm ci
 exec node start.mjs

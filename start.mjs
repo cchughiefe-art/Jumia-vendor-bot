@@ -11,7 +11,7 @@ chdir(root);
 // bootstrap. Repair an incomplete install before importing application modules.
 if (!existsSync('node_modules/pdf-lib/package.json')) {
   console.log('📦 pdf-lib is missing. Installing locked project dependencies...');
-  const install = spawnSync('npm', ['install', '--include=optional', '--no-audit', '--no-fund'], {
+  const install = spawnSync('npm', ['ci', '--include=optional', '--no-audit', '--no-fund'], {
     cwd: root,
     stdio: 'inherit',
     env: process.env
