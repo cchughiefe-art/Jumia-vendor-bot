@@ -35,7 +35,7 @@ export function createTelegramUpdateProcessor({
     );
     const receiptFlow = !callback && Array.isArray(message.photo) && store.get('billingReceiptFlow:' + user);
     const ordinaryFormReply = !callback && !catalogReply && Boolean(activeFlow || (receiptFlow && (!receiptFlow.expires || receiptFlow.expires > Date.now())));
-    if (callback && Number.isInteger(message.message_id)) {
+    if (callback && typeof message.text === 'string' && Number.isInteger(message.message_id)) {
       context.messageId = message.message_id;
     } else if (ordinaryFormReply) {
       const activeMenu = store.get('telegramMenu:' + user);
