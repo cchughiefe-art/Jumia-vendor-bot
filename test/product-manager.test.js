@@ -32,6 +32,22 @@ test('earbuds and wireless earphones suggest real headset categories, never fabr
   const sku=suggestedSku('Jamax Maxbuds7 Black','ab123456-1234-1234-1234-123456789012');assert.match(sku,/^JAMAX-MAXBUDS7-BLACK-AB123456$/);
 });
 
+
+test('manual category keyword is searched alongside the full product name',async t=>{
+  const f=fixture(t);
+  const ring={code:81,name:'Ring Lights',completePath:'Electronics / Lighting / Ring Lights',hasChildren:false,attributeSet:{sid:attributeId}};
+  const cable={code:82,name:'USB Cables',completePath:'Computing / Computer Accessories / Cables & Interconnects / USB Cables',hasChildren:false,attributeSet:{sid:attributeId}};
+  searchDraft(f,'categorySearch','USB Smart Voice Control LED Ring Light - Flexible Gooseneck (LW02) - White');
+  f.setReference('categories',()=>({categories:[cable,ring],page:{totalOfPages:1}}));
+  await f.tools.catalog.input(user,user,'ring light');
+  const body=f.replies.at(-1);
+  assert.match(body.text,/Also matched against product name: USB Smart Voice Control LED Ring Light/);
+  assert.match(body.text,/Ring Lights/);
+  assert.match(body.text,/USB Cables/);
+  assert.ok(body.text.indexOf('Ring Lights')<body.text.indexOf('USB Cables'));
+  assert.equal(f.tools.catalog.draft(user).data.category,undefined);
+});
+
 test('suggested SKU, actual colour and automatic categories advance the wizard without guessing keywords',async t=>{
   const f=fixture(t);f.setReference('categories',()=>({categories:[headset],page:{totalOfPages:1}}));
   await f.tools.catalog.begin(user,user,{shopId});
