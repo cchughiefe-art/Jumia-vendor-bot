@@ -85,8 +85,8 @@ export class ProductManager {
       ...(shop.owner === user || user===this.t.owner ? [this.t.choice(user, 'catalogBulkPriceStart', { shopId: shop.id }, 'Select products for bulk price change')] : []),
       this.t.choice(user, 'search', shop.id, 'Search products'),
       ...(shop.owner === user || user===this.t.owner ? [this.t.choice(user, 'catalogBulkStart', { shopId: shop.id }, 'Bulk price / stock changes')] : []),
-      ...(shop.owner === user || user===this.t.owner ? [this.t.choice(user, 'catalogNew', { shopId: shop.id }, 'Add a product'),
-        ...(saved?[this.t.choice(user, 'catalogResume', { shopId: shop.id },resumable?'Resume product draft':draft.submitted?'Check last product update':'Review uncertain submission')]:[])] : []),
+      // Product creation is temporarily paused until category selection can be made reliably.
+      // Keep saved drafts untouched so they can be resumed when creation is restored.
       [{ text: 'Seller tools', callback_data: 'tools:home' }]
     ]);
   }
@@ -356,8 +356,7 @@ export class ProductManager {
   async select(user,chat,operation,value) {
     if(operation==='catalogBack')return this.back(user,chat,value);
     if(operation==='catalogList')return this.list(user,chat,value);
-    if(operation==='catalogNew')return this.begin(user,chat,value);
-    if(operation==='catalogResume'){const d=this.draft(user);if(d.shopId!==value.shopId)throw Error('Draft belongs to another shop.');return this.prompt(user,chat);}
+    if(operation==='catalogNew'||operation==='catalogResume')return this.t.reply(chat,'Adding new products is temporarily unavailable while we improve Jumia category selection. Your saved product draft has been kept. Existing product browsing, editing and price / stock updates are still available.',[home]);
     if(operation==='catalogImagesDone') {
       const d=this.draft(user);await this.shop(user,d.shopId,true);
       if(d.id!==value.draft||d.step!=='images'||!d.data.images?.length)throw Error('Add at least one product photo before continuing.');
