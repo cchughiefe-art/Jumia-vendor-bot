@@ -422,7 +422,6 @@ export class ProductManager {
     if(operation==='catalogBulkMethod'){
       if(d.stage!=='method'||!['same','different'].includes(value.method))throw Error('Choose the current bulk method.');
       if(d.kind==='price'&&d.selected?.length&&!d.skus?.length)throw Error('Select products before entering prices.');
-      if(!d.skus?.length)throw Error('Enter seller SKUs first.');
       d.method=value.method;d.stage=d.kind==='price'&&d.selected?.length?(value.method==='same'?'value':'mapping'):(value.method==='same'?'skus':'mapping');d.expires=Date.now()+1800000;this.t.store.set(this.bulkKey(user),d);
       this.t.flows.set(user,{kind:'catalogBulkInput',expires:d.expires});
       const prompt=d.kind==='price'&&d.selected?.length
