@@ -9,7 +9,7 @@ function setup({ flow = false, menuMessageId = 91 } = {}) {
     enter: (user, action) => { calls.push(['enter', user, action]); return {}; }
   };
   const vendorProgress = { observe: (from, state) => calls.push(['observe', from.id, state]) };
-  const sellerTools = { flows: new Map(flow ? [['42', { kind: 'catalogInput', expires: Date.now() + 60000 }]] : []) };
+  const sellerTools = { flows: new Map(flow ? [['42', { kind: flow === true ? 'catalogInput' : flow, expires: Date.now() + 60000 }]] : []) };
   const store = { get: key => key === 'telegramMenu:42' ? { messageId: menuMessageId } : undefined };
   const navigationContext = { run: (context, fn) => { contexts.push(context); return fn(); } };
   const processBody = incoming => { calls.push(['body', incoming]); return 'processed'; };
@@ -51,7 +51,7 @@ test('button callbacks keep editing the menu message', async () => {
 });
 
 test('ordinary form text replies continue editing the active menu', async () => {
-  const h = setup({ menuMessageId: 91 });
+  const h = setup({ flow: 'support', menuMessageId: 91 });
   await h.process({ message: { from: { id: 42 }, chat: { id: 42, type: 'private' }, text: 'Please help' } });
   assert.equal(h.contexts[0].messageId, 91);
 });
