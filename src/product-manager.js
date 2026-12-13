@@ -180,12 +180,12 @@ export class ProductManager {
   }
   async searchPages(job,api,budget) {
     for(let i=0;i<budget&&!job.complete&&this.currentLookup(job)&&Date.now()<job.deadline;i++) {
-      const result=await this.references(api,job.kind,job.keyword,job.page);
+      const result=await this.references(api,job.kind,job.queries,job.page);
       if(!this.currentLookup(job))return;
       const additions=result.rows.filter(item=>!job.rows.has(String(item.code)));
       for(const item of result.rows)job.rows.set(String(item.code),item);
       job.total=result.pages;job.complete=job.page>=result.pages;job.page++;
-      if([...job.rows.values()].some(item=>referenceScore(job.kind,item,job.queries)>= (job.kind==='categories'?700:950))){job.matched=true;break;}
+      if(additions.some(item=>referenceScore(job.kind,item,job.queries)>= (job.kind==='categories'?700:950))){job.matched=true;break;}
     }
   }
   async showLookup(job,{failed=false,pending=false}={}) {
