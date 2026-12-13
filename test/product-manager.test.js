@@ -356,7 +356,7 @@ test('selected-product bulk price offers one shared price or ordered individual 
   await f.tap('Individual prices');
   assert.match(f.replies.at(-1).text,/1\. Back glass.*GLASS/s);
   assert.match(f.replies.at(-1).text,/2\. Back glass.*GLASS2/s);
-  await f.tools.handle(user,user,'9500\\n10200');
+  await f.tools.handle(user,user,'9500\n10200');
   assert.match(f.replies.at(-1).text,/GLASS: NGN 8000 → NGN 9500/);
   assert.match(f.replies.at(-1).text,/GLASS2: NGN 8000 → NGN 10200/);
   assert.equal(f.requests.filter(x=>x.options.method==='POST').length,0);
