@@ -185,13 +185,13 @@ export class ProductManager {
       const additions=result.rows.filter(item=>!job.rows.has(String(item.code)));
       for(const item of result.rows)job.rows.set(String(item.code),item);
       job.total=result.pages;job.complete=job.page>=result.pages;job.page++;
-      if(additions.some(item=>job.kind==='categories'||referenceScore('brands',item,job.keyword)>=950)){job.matched=true;break;}
+      if([...job.rows.values()].some(item=>referenceScore(job.kind,item,job.queries)>= (job.kind==='categories'?700:950))){job.matched=true;break;}
     }
   }
   async showLookup(job,{failed=false,pending=false}={}) {
     if(!this.currentLookup(job))return;
     const d=this.draft(job.user);
-    const rows=[...job.rows.values()].sort((a,b)=>referenceScore(job.kind,b,job.keyword)-referenceScore(job.kind,a,job.keyword)||String(a.name).localeCompare(String(b.name))).slice(0,12);
+    const rows=[...job.rows.values()].sort((a,b)=>referenceScore(job.kind,b,job.queries)-referenceScore(job.kind,a,job.queries)||String(a.name).localeCompare(String(b.name))).slice(0,12);
     d.lookup={id:job.id,step:job.step,kind:job.kind,keyword:job.keyword,pending,suggested:job.suggested,rows};
     this.save(job.user,d,{checkpoint:false});
     const operation=job.kind==='categories'?'catalogCategory':'catalogBrand';
@@ -211,7 +211,7 @@ export class ProductManager {
     if(!pending&&(!job.complete||failed))buttons.push(this.t.choice(job.user,'catalogSearch',{draft:d.id,step:d.step,kind:job.kind,keyword:job.keyword,page:failed?1:job.page},failed?'Retry search':'Find more matches'));
     if(job.kind==='categories')for(const hint of categoryHints(job.keyword).slice(0,3))if(normalized(hint)!==normalized(job.keyword))buttons.push(this.t.choice(job.user,'catalogSearch',{draft:d.id,step:d.step,kind:job.kind,keyword:hint},'Try '+hint));
     if(job.kind==='brands'&&normalized(job.keyword)!=='generic')buttons.push(this.t.choice(job.user,'catalogSearch',{draft:d.id,step:d.step,kind:job.kind,keyword:'Generic'},'Unbranded only: find Generic'));
-    return this.t.reply(job.chat,message+(job.suggested?'\nProduct: ':'\nSearch: ')+job.keyword,[...buttons,this.backButton(job.user,d),home]);
+    return this.t.reply(job.chat,message+(job.suggested?'\nProduct: ':'\nSearch: ')+job.keyword+(job.kind==='categories'&&!job.suggested&&job.queries.length>1?'\nAlso matched against product name: '+job.queries.find(q=>q!==job.keyword):''),[...buttons,this.backButton(job.user,d),home]);
   }
   async finishLookup(job,api) {
     try {
@@ -228,11 +228,13 @@ export class ProductManager {
     const d=this.draft(user),shop=await this.shop(user,d.shopId,true),api=this.t.getApi(shop);
     if(!['categories','brands'].includes(kind)||d.step!==(kind==='categories'?'categorySearch':'brandSearch'))throw Error('Search step changed. Use the current product step.');
     keyword=keyword?.trim();if(!keyword||keyword.length>200)throw Error('Send a search term up to 200 characters.');
+    const productName=kind==='categories'?textValue(d.data.name):'';
+    const queries=[...new Set([keyword,productName].map(value=>String(value||'').trim()).filter(Boolean))];
     const continuing=start>1&&d.lookup?.kind===kind&&d.lookup.keyword===keyword;
     const prior=continuing?(d.lookup.rows||[]):[];
     if(!continuing)start=1;
     this.cancelLookup(user);
-    const job={id:randomUUID(),user,chat,draft:d.id,step:d.step,kind,keyword,suggested,page:Math.max(1,start),rows:new Map(prior.map(item=>[String(item.code),item])),deadline:Date.now()+540000};
+    const job={id:randomUUID(),user,chat,draft:d.id,step:d.step,kind,keyword,queries,suggested,page:Math.max(1,start),rows:new Map(prior.map(item=>[String(item.code),item])),deadline:Date.now()+540000};
     d.lookup={id:job.id,step:d.step,kind,keyword,pending:true,suggested};this.save(user,d,{checkpoint:false});this.searches.set(user,job);
     this.t.flows.set(user,{kind:'catalogInput',expires:Date.now()+600000});
     try {
