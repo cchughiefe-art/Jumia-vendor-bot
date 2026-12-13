@@ -9,7 +9,9 @@ export function serviceHealth({store,operations,supervisor,wa,monitor,telegramEn
   const tg=operations.signals.get('telegram');
   if(telegramEnabled&&(!tg?.lastSuccess||now-tg.lastSuccess>90000)&&!warm)add('TELEGRAM_POLL_UNHEALTHY');
   if(!wa.online&&!warm)add('WHATSAPP_OFFLINE');
-  if((!monitor.health.lastSuccess||now-Date.parse(monitor.health.lastSuccess)>Math.max(pollSeconds*4000,180000)||monitor.health.lastError)&&!warm)add('OWNER_SCAN_UNHEALTHY');
+  // In Telegram mode, sellerOrderDiscovery is the active owner scan. The legacy
+  // Monitor is used only when Telegram is disabled, so do not flag its unused clock.
+  if(!telegramEnabled&&(!monitor.health.lastSuccess||now-Date.parse(monitor.health.lastSuccess)>Math.max(pollSeconds*4000,180000)||monitor.health.lastError)&&!warm)add('OWNER_SCAN_UNHEALTHY');
   const tenants=[];
   for(const {k} of store.db.prepare("SELECT k FROM kv WHERE k LIKE 'sellerShop:%'").all()){
     const shop=store.get(k);if(!shop?.owner||!(store.get('sellerMembership:'+shop.owner)||[]).includes(k))continue;
