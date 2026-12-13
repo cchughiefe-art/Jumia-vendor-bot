@@ -385,3 +385,24 @@ test('selected-product bulk price applies one entered amount to every ticked pro
   const write=f.requests.find(x=>x.options.method==='POST');
   assert.deepEqual(write.options.body.products.map(x=>x.businessClients[0].price.value),[8000,8000]);
 });
+
+
+test('Telegram product photos upload into the current draft and Done advances to price',async t=>{
+  const f=fixture(t),uploaded=[];
+  f.tools.uploadProductImage=async fileId=>{uploaded.push(fileId);return 'https://res.cloudinary.com/demo/image/upload/product-'+uploaded.length+'.jpg';};
+  f.tools.catalog.save(user,{id:'photo-draft',shopId,mode:'create',step:'images',data:{attributes:[],images:[]}});
+  f.tools.flows.set(user,{kind:'catalogInput',expires:Date.now()+600000});
+  await f.tools.handle(user,user,'','',undefined,undefined,{photo:[{file_id:'small'},{file_id:'large'}]});
+  assert.deepEqual(uploaded,['large']);
+  assert.equal(f.tools.catalog.draft(user).data.images[0].primary,true);
+  assert.equal(f.tools.catalog.draft(user).step,'images');
+  await f.tap('Done with images');
+  assert.equal(f.tools.catalog.draft(user).step,'price');
+  assert.equal(f.tools.catalog.draft(user).data.images.length,1);
+});
+
+test('Telegram product photo upload enforces the eight-image limit',async t=>{
+  const f=fixture(t);f.tools.uploadProductImage=async()=> 'https://res.cloudinary.com/demo/image/upload/extra.jpg';
+  f.tools.catalog.save(user,{id:'photo-draft',shopId,mode:'create',step:'images',data:{attributes:[],images:Array.from({length:8},(_,i)=>({url:'https://res.cloudinary.com/demo/image/upload/'+i+'.jpg',primary:i===0}))}});
+  await assert.rejects(f.tools.catalog.addPhoto(user,user,{photo:[{file_id:'photo'}]}),/8 images/);
+});
