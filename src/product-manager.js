@@ -177,6 +177,11 @@ export class ProductManager {
       if(page>200)throw Error('Jumia returned an unusually large category catalogue. Use category search instead.');
       const result=await this.references(api,'categories',[],page);
       pages=result.pages;
+      if(pages>200){
+        delete d.categoryBrowse;
+        this.save(user,d,{checkpoint:false});
+        return this.t.reply(chat,'Jumia returned a very large category catalogue, so browsing the full list is unavailable. Your product draft is saved. Search using the product type instead, for example “desk lamp”, “phone case” or “wireless earbuds”.',[this.t.choice(user,'catalogCategoryBrowseBack',{draft:d.id,path:[]},'Search by product type'),home]);
+      }
       rows.push(...result.rows);
     }
     if(!rows.length)throw Error('Jumia returned no selectable categories. Try searching by product type.');
