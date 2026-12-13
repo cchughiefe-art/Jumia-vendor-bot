@@ -335,3 +335,53 @@ test('uncertain bulk write blocks another bulk batch until reviewed',async t=>{
   assert.equal(f.tools.catalog.bulkDraft(user).attempted,true);
   await assert.rejects(f.tools.catalog.bulkStart(user,user,shopId),/uncertain result/);
 });
+
+
+test('selected-product bulk price offers one shared price or ordered individual prices',async t=>{
+  const f=fixture(t),secondId='55555555-5555-5555-5555-555555555555';
+  const second={...structuredClone(f.current.variation),id:secondId,sellerSku:'GLASS2',variation:'Black'};
+  f.api.request=async(path,options={})=>{
+    f.requests.push({path,options});
+    if(options.method==='POST')return {feedId};
+    if(path==='/catalog/products')return {products:[{...f.current.product,variations:[f.current.variation,second]}]};
+    throw Error('Unexpected endpoint '+path);
+  };
+  f.api.variation=async sku=>{const v=sku==='GLASS2'?second:f.current.variation;return {product:structuredClone(f.current.product),variation:structuredClone(v)};};
+  await f.tools.catalog.bulkPriceStart(user,user,shopId);
+  await f.tap('Back glass');
+  assert.match(f.replies.at(-1).text,/Selected: 1/);
+  await f.tap('GLASS2');
+  assert.match(f.replies.at(-1).text,/Selected: 2/);
+  await f.tap('Bulk price change');
+  await f.tap('Individual prices');
+  assert.match(f.replies.at(-1).text,/1\. Back glass.*GLASS/s);
+  assert.match(f.replies.at(-1).text,/2\. Back glass.*GLASS2/s);
+  await f.tools.handle(user,user,'9500\\n10200');
+  assert.match(f.replies.at(-1).text,/GLASS: NGN 8000 → NGN 9500/);
+  assert.match(f.replies.at(-1).text,/GLASS2: NGN 8000 → NGN 10200/);
+  assert.equal(f.requests.filter(x=>x.options.method==='POST').length,0);
+  await f.tap('Confirm all');
+  const write=f.requests.find(x=>x.options.method==='POST');
+  assert.equal(write.path,'/feeds/products/price');
+  assert.deepEqual(write.options.body.products.map(x=>x.businessClients[0].price.value),[9500,10200]);
+});
+
+test('selected-product bulk price applies one entered amount to every ticked product',async t=>{
+  const f=fixture(t),second={...structuredClone(f.current.variation),id:'55555555-5555-5555-5555-555555555555',sellerSku:'GLASS2'};
+  f.api.request=async(path,options={})=>{
+    f.requests.push({path,options});
+    if(options.method==='POST')return {feedId};
+    if(path==='/catalog/products')return {products:[{...f.current.product,variations:[f.current.variation,second]}]};
+    throw Error('Unexpected endpoint '+path);
+  };
+  f.api.variation=async sku=>({product:structuredClone(f.current.product),variation:structuredClone(sku==='GLASS2'?second:f.current.variation)});
+  await f.tools.catalog.bulkPriceStart(user,user,shopId);
+  await f.tap('Back glass');await f.tap('GLASS2');await f.tap('Bulk price change');
+  await f.tap('Single price for all');
+  await f.tools.handle(user,user,'8000');
+  assert.match(f.replies.at(-1).text,/GLASS: NGN 8000 → NGN 8000/);
+  assert.match(f.replies.at(-1).text,/GLASS2: NGN 8000 → NGN 8000/);
+  await f.tap('Confirm all');
+  const write=f.requests.find(x=>x.options.method==='POST');
+  assert.deepEqual(write.options.body.products.map(x=>x.businessClients[0].price.value),[8000,8000]);
+});
