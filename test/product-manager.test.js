@@ -132,6 +132,16 @@ test('a failed search keeps the draft and Retry uses Jumia results without guess
   fail=false;await f.tap('Retry search');await f.tap('Generic');assert.equal(f.tools.catalog.draft(user).data.brand.code,1);
 });
 
+test('manual category keyword search does not append the product name',async t=>{
+  const f=fixture(t);searchDraft(f,'categorySearch','Unrelated product model ZX-900');
+  f.setReference('categories',()=>({categories:[headset],page:{totalOfPages:1}}));
+  await f.tools.catalog.input(user,user,'Bluetooth');
+  assert.ok(f.replies.at(-1).buttons.flat().some(b=>b.text.startsWith(headset.name)));
+  assert.match(f.replies.at(-1).text,/Search: Bluetooth/);
+  assert.doesNotMatch(f.replies.at(-1).text,/Also matched against product name/);
+  assert.doesNotMatch(f.replies.at(-1).text,/ZX-900/);
+});
+
 test('Resume product draft restarts an interrupted automatic search using cached references',async t=>{
   const f=fixture(t);searchDraft(f);const d=f.tools.catalog.draft(user);d.lookup={pending:true,step:d.step,kind:'brands',keyword:'Generic'};f.tools.catalog.save(user,d);
   f.tools.catalog=new ProductManager(f.tools);await f.tools.catalog.prompt(user,user);await finishSearch(f);
