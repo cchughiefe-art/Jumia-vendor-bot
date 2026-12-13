@@ -290,6 +290,7 @@ test('bulk stock supports one shared value with an explicit review and one feed'
   await f.tap('Confirm all');
   const write=f.requests.find(r=>r.options.method==='POST');
   assert.equal(write.path,'/feeds/products/stock');
+  assert.deepEqual(Object.keys(write.options.body),['products']);
   assert.deepEqual(write.options.body.products,[{id:variantId,sellerSku:'GLASS',stock:12}]);
   assert.equal(f.store.get('toolFeed:'+feedId).variants[0].sku,'GLASS');
   assert.equal(f.tools.flows.has(user),false);
