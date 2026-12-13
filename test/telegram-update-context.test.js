@@ -9,7 +9,7 @@ function setup({ flow = false, menuMessageId = 91 } = {}) {
     enter: (user, action) => { calls.push(['enter', user, action]); return {}; }
   };
   const vendorProgress = { observe: (from, state) => calls.push(['observe', from.id, state]) };
-  const sellerTools = { flows: new Set(flow ? ['42'] : []) };
+  const sellerTools = { flows: new Map(flow ? [['42', { kind: 'catalogInput', expires: Date.now() + 60000 }]] : []) };
   const store = { get: key => key === 'telegramMenu:42' ? { messageId: menuMessageId } : undefined };
   const navigationContext = { run: (context, fn) => { contexts.push(context); return fn(); } };
   const processBody = incoming => { calls.push(['body', incoming]); return 'processed'; };
@@ -49,7 +49,13 @@ test('button callbacks keep editing the menu message', async () => {
   await h.process(incoming);
   assert.equal(h.contexts[0].messageId, 91);
 });
-test('start, demo and WhatsApp steps are observed consistently', async () => {
+
+test('ordinary form text replies continue editing the active menu', async () => {
+  const h = setup({ menuMessageId: 91 });
+  await h.process({ message: { from: { id: 42 }, chat: { id: 42, type: 'private' }, text: 'Please help' } });
+  assert.equal(h.contexts[0].messageId, 91);
+});
+\ntest('start, demo and WhatsApp steps are observed consistently', async () => {
   const h = setup();
   await h.process({ message: { from: { id: 42 }, chat: { id: 42, type: 'private' }, text: '/start payload' } });
   assert.deepEqual(h.calls.find(x => x[0] === 'observe')[2], { started: true, demo: false, whatsappStep: undefined });
