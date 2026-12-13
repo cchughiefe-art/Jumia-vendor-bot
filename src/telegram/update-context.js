@@ -19,7 +19,7 @@ export function createTelegramUpdateProcessor({
       incoming = { ...incoming, callback_query: { ...callback, data: action } };
     }
     vendorProgress.observe(callback?.from || message.from, {
-      started: /^\\/start(?:@\\w+)?(?:\\s|$)/.test(action),
+      started: action.startsWith('/start') && (action.length === 6 || [' ', '@'].includes(action[6])),
       demo: action.startsWith('tools:demo'),
       whatsappStep: action === 'tools:whatsapp' ? 'number' : ['tools:verify', 'tools:resendVerify'].includes(action) ? 'code' : undefined
     });
