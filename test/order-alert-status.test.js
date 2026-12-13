@@ -2,13 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createOrderAlertStatus } from '../src/notifications/order-alert-status.js';
 
-function fixture({ shops = [], online = true } = {}) {
+function fixture({ shops = [], online = true, telegramStates = [{ state: 'pending', count: 3 }], telegramFailure = null } = {}) {
   const values = new Map(), queries = [], replies = [];
   const store = {
     get: key => values.get(key),
     db: { prepare(sql) { return {
-      all(tenant) { queries.push([sql, tenant]); return tenant === 'shop-1' ? [{ state: 'pending', count: 2 }, { state: 'dead', count: 1 }] : []; },
-      get(user) { queries.push([sql, user]); return { count: 3 }; }
+      all(tenant) {
+        queries.push([sql, tenant]);
+        if (sql.includes('telegram_replies')) return telegramStates;
+        return tenant === 'shop-1' ? [{ state: 'pending', count: 2 }, { state: 'dead', count: 1 }] : [];
+      },
+      get(user) {
+        queries.push([sql, user]);
+        return sql.includes('alert_deliveries') ? (telegramFailure ? { code: telegramFailure } : undefined) : { count: 3 };
+      }
     }; } }
   };
   const status = createOrderAlertStatus({
@@ -31,8 +38,15 @@ test('order alert status reports shop scan, WhatsApp queue, and Telegram backlog
   assert.match(message, /Pilot shop/);
   assert.match(message, /Rows checked: 8/);
   assert.match(message, /2 waiting, 1 need attention/);
-  assert.match(message, /Telegram messages waiting: 3/);
+  assert.match(message, /Telegram messages: 3 waiting, 0 failed/);
   assert.equal(h.replies[0][0], '100');
+});
+
+test('order alert status reports failed Telegram replies and their last safe error code', async () => {
+  const h = fixture({ telegramStates: [{ state: 'dead', count: 1 }], telegramFailure: 'HTTP_400_CHAT_NOT_FOUND' });
+  await h.status('100', '100');
+  assert.match(h.replies[0][1], /Telegram messages: 0 waiting, 1 failed/);
+  assert.match(h.replies[0][1], /Last Telegram failure: HTTP_400_CHAT_NOT_FOUND/);
 });
 
 test('order alert status explains when no shops are owned and WhatsApp is offline', async () => {
