@@ -24,9 +24,19 @@ export function createTelegramUpdateProcessor({
       whatsappStep: action === 'tools:whatsapp' ? 'number' : ['tools:verify', 'tools:resendVerify'].includes(action) ? 'code' : undefined
     });
     const context = navigation.enter(user, action);
-    // Button callbacks update the existing menu. User messages start a new bot
-    // reply so the next prompt appears directly beneath the user's answer.
-    if (callback && typeof message.text === 'string' && Number.isInteger(message.message_id)) context.messageId = message.message_id;
+    // Keep the active menu for ordinary forms and receipt uploads, but let
+    // product-creation text/photo replies start the next prompt beneath the
+    // seller's message. Button callbacks always edit their own menu.
+    const flow = sellerTools.flows?.get(user);
+    const catalogReply = !callback && flow?.kind === 'catalogInput' && flow.expires > Date.now();
+    const menuKey = 'telegramMenuMessage:' + user;
+    if (callback && typeof message.text === 'string' && Number.isInteger(message.message_id)) {
+      context.messageId = message.message_id;
+      store.set(menuKey, message.message_id);
+    } else if (!callback && !catalogReply) {
+      const menuMessageId = store.get(menuKey);
+      if (Number.isInteger(menuMessageId)) context.messageId = menuMessageId;
+    }
     return navigationContext.run(context, () => processBody(incoming));
   };
 }
