@@ -213,6 +213,17 @@ test('category browser walks Jumia category paths one level at a time and suppor
   assert.equal(f.requests.filter(r=>r.options.method==='POST').length,0);
 });
 
+test('oversized category catalogues return to category search without losing the draft',async t=>{
+  const f=fixture(t);searchDraft(f,'categorySearch');
+  let calls=0;f.setReference('categories',()=>{calls++;return {categories:[headset],page:{current:1,totalOfPages:201}};});
+  await f.tools.catalog.browseCategories(user,user,[]);
+  assert.equal(calls,1);
+  assert.match(f.replies.at(-1).text,/very large category catalogue.*draft is saved.*Search using the product type/s);
+  assert.equal(f.tools.catalog.draft(user).step,'categorySearch');
+  assert.equal(f.tools.catalog.draft(user).data.category,undefined);
+  assert.ok(f.replies.at(-1).buttons.flat().some(b=>b.text==='Search by product type'));
+});
+
 function fixture(t) {
   const dir=mkdtempSync(join(tmpdir(),'product-bot-')),store=new Store(dir,randomBytes(32).toString('base64'));
   const replies=[],requests=[],references={};let failWrite=false,existing=false;
