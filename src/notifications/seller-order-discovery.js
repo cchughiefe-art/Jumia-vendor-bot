@@ -123,8 +123,9 @@ export function createSellerOrderDiscovery(dependencies) {
                     scanFailed = true;
                     diagnostic.failures++;
                     diagnostic.code = failureCode(error);
+                    if (error?.detail) diagnostic.detail = error.detail;
                     operations.fail('sellerOrderScan', error);
-                    logger.error('Connected seller order discovery deferred', failureCode(error));
+                    logger.error('Connected seller order discovery deferred', failureCode(error), error?.detail || '');
                   }
                 }
               }
@@ -133,8 +134,9 @@ export function createSellerOrderDiscovery(dependencies) {
               scanFailed = true;
               diagnostic.failures++;
               diagnostic.code = failureCode(error);
+              if (error?.detail) diagnostic.detail = error.detail;
               operations.fail('sellerOrderScan', error);
-              logger.error('Order alert query deferred', query.createdAfter ? 'created' : 'updated', failureCode(error));
+              logger.error('Order alert query deferred', query.createdAfter ? 'created' : query.updatedAfter ? 'updated' : 'status', failureCode(error), error?.detail || '');
             }
           }
           const latest = store.get(key);
@@ -149,8 +151,9 @@ export function createSellerOrderDiscovery(dependencies) {
           scanFailed = true;
           diagnostic.failures++;
           diagnostic.code = failureCode(error);
+          if (error?.detail) diagnostic.detail = error.detail;
           operations.fail('sellerOrderScan', error);
-          logger.error('Connected seller order alert scan deferred', failureCode(error));
+          logger.error('Connected seller order alert scan deferred', failureCode(error), error?.detail || '');
         } finally {
           const prior = store.get(diagnosticKey) || {};
           store.set(diagnosticKey, { ...diagnostic, lastSuccess: diagnostic.failures ? prior.lastSuccess : now() });
