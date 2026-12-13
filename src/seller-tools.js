@@ -710,10 +710,11 @@ export class SellerTools {
       }
       if (input === '/tools') { await this.menu(user, chat); return true; }
       if (!toolAction && !action && flow) {
-        if (!input.trim()) { await this.reply(chat, 'This step needs a text reply. Use the buttons to leave this form or send the requested value.', [home]); return true; }
         if (flow.expires <= Date.now()) { this.flows.delete(user); throw new Error('This step expired. Open Seller tools again.'); }
-        if (flow.kind === 'catalogInput') await this.catalog.input(user, chat, input);
-         if (flow.kind === 'catalogBulkInput') await this.catalog.bulkInput(user, chat, input);
+        if (flow.kind === 'catalogInput' && message?.photo?.length) await this.catalog.addPhoto(user, chat, message);
+        else if (!input.trim()) { await this.reply(chat, 'This step needs a text reply or, for product images, a photo. Use the buttons to leave this form.', [home]); return true; }
+        else if (flow.kind === 'catalogInput') await this.catalog.input(user, chat, input);
+        if (flow.kind === 'catalogBulkInput') await this.catalog.bulkInput(user, chat, input);
         if (flow.kind === 'search') await this.search(user, chat, flow, input);
         if (flow.kind === 'whatsapp') {
           const result = await this.alerts(user, chat, 'alertSet', input.replace(/[ +()-]/g, ''));
