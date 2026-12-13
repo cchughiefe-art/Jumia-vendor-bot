@@ -82,6 +82,7 @@ export class ProductManager {
     const resumable=saved&&!draft.submitted&&!draft.attempted;
     return this.t.reply(chat, shop.name + '\nManage products', [
       this.t.choice(user, 'catalogList', { shopId: shop.id }, 'Browse products'),
+      ...(shop.owner === user || user===this.t.owner ? [this.t.choice(user, 'catalogBulkStart', { shopId: shop.id }, 'Select products for bulk price change')] : []),
       this.t.choice(user, 'search', shop.id, 'Search products'),
       ...(shop.owner === user || user===this.t.owner ? [this.t.choice(user, 'catalogBulkStart', { shopId: shop.id }, 'Bulk price / stock changes')] : []),
       ...(shop.owner === user || user===this.t.owner ? [this.t.choice(user, 'catalogNew', { shopId: shop.id }, 'Add a product'),
@@ -93,12 +94,21 @@ export class ProductManager {
     const shop = await this.shop(user, value.shopId), api = this.t.getApi(shop);
     const result = await api.request('/catalog/products', { query: { shopId: shop.id, size: 10, token: value.token } });
     if (!Array.isArray(result.products)) throw Error('Jumia did not return a product list.');
+    const bulk = value.select === true ? this.bulkDraft(user) : null;
+    if (bulk && (bulk.shopId !== shop.id || bulk.stage !== 'selection')) throw Error('Bulk product selection expired.');
+    const selected = new Map((bulk?.selected || []).map(item => [item.id, item]));
     const buttons = result.products.flatMap(product => (product.variations || []).slice(0, 20).map(variation => {
       const item = { shopId: shop.id, id: variation.id, sku: variation.sellerSku, label: [textValue(product.name), variation.variation, variation.sellerSku].filter(Boolean).join(' · '), photo: this.t.photo(product, variation) };
-      return this.t.choice(user, 'product', item, item.label);
+      return value.select === true
+        ? this.t.choice(user, 'catalogBulkToggle', { id: bulk.id, item, token: value.token }, (selected.has(item.id) ? '☑ ' : '☐ ') + item.label)
+        : this.t.choice(user, 'product', item, item.label);
     })).slice(0,40);
-    if (result.nextToken && result.nextToken !== value.token) buttons.push(this.t.choice(user, 'catalogList', { shopId: shop.id, token: result.nextToken }, 'Next page'));
-    return this.t.reply(chat, shop.name + '\n' + (buttons.length ? 'Choose a product.' : 'No products found.'), [...buttons, home]);
+    if (result.nextToken && result.nextToken !== value.token) buttons.push(this.t.choice(user, value.select ? 'catalogBulkPage' : 'catalogList', { shopId: shop.id, id: bulk?.id, select: value.select === true, token: result.nextToken }, 'Next page'));
+    if (value.select === true) {
+      buttons.push(this.t.choice(user, 'catalogBulkContinue', { id: bulk.id }, 'Bulk price change (' + selected.size + ' selected)'));
+      buttons.push(this.t.choice(user, 'catalogBulkCancel', { id: bulk.id }, 'Cancel'));
+    }
+    return this.t.reply(chat, shop.name + '\n' + (value.select ? 'Select products for bulk price change. Tap a product to tick or untick it.\nSelected: ' + selected.size : buttons.length ? 'Choose a product.' : 'No products found.'), [...buttons, home]);
   }
   async begin(user, chat, value) {
     const shop = await this.shop(user, value.shopId, true);
@@ -357,18 +367,35 @@ export class ProductManager {
     const previous=this.t.store.get(this.bulkKey(user));
     if(previous?.attempted&&!previous.submitted)throw Error('A previous bulk write has an uncertain result. Review Operations needing review before starting another bulk update.');
     this.t.flows.delete(user);
-    const d={id:randomUUID(),shopId,stage:'operation',items:[],expires:Date.now()+1800000};
+    const d={id:randomUUID(),shopId,stage:'selection',kind:'price',selected:[],items:[],expires:Date.now()+1800000};
     this.t.store.set(this.bulkKey(user),d);
-    return this.t.reply(chat,shop.name+'\nBulk update\nChoose what to change.',[
-      this.t.choice(user,'catalogBulkOperation',{id:d.id,kind:'price'},'Bulk price'),
-      this.t.choice(user,'catalogBulkOperation',{id:d.id,kind:'stock'},'Bulk stock'),
-      home
-    ]);
+    return this.list(user,chat,{shopId,select:true});
   }
   async bulkSelect(user,chat,operation,value){
     const d=this.bulkDraft(user),shop=await this.shop(user,d.shopId,true);
     if(value.id!==d.id||d.attempted)throw Error('This bulk update is expired or already submitted.');
     if(operation==='catalogBulkCancel'){this.t.store.remove(this.bulkKey(user));this.t.flows.delete(user);return this.t.reply(chat,'Bulk update cancelled.',[home]);}
+    if(operation==='catalogBulkToggle'){
+      if(d.stage!=='selection'||!value.item||value.item.shopId!==d.shopId||!value.item.id||!value.item.sku)throw Error('This product selection is invalid.');
+      const selected=new Map((d.selected||[]).map(item=>[item.id,item]));
+      if(selected.has(value.item.id))selected.delete(value.item.id);
+      else {if(selected.size>=20)throw Error('You can select up to 20 products per bulk update.');selected.set(value.item.id,value.item);}
+      d.selected=[...selected.values()];d.expires=Date.now()+1800000;this.t.store.set(this.bulkKey(user),d);
+      return this.list(user,chat,{shopId:d.shopId,select:true,token:value.token});
+    }
+    if(operation==='catalogBulkPage'){
+      if(d.stage!=='selection'||value.id!==d.id)throw Error('Bulk selection expired.');
+      return this.list(user,chat,{shopId:d.shopId,select:true,token:value.token});
+    }
+    if(operation==='catalogBulkContinue'){
+      if(d.stage!=='selection'||value.id!==d.id||!d.selected?.length)throw Error('Select at least one product first.');
+      d.skus=d.selected.map(item=>item.sku);d.stage='method';d.expires=Date.now()+1800000;this.t.store.set(this.bulkKey(user),d);
+      return this.t.reply(chat,shop.name+'\nBulk price change · '+d.selected.length+' products selected\nChoose how to enter prices.',[
+        this.t.choice(user,'catalogBulkMethod',{id:d.id,method:'same'},'Single price for all'),
+        this.t.choice(user,'catalogBulkMethod',{id:d.id,method:'different'},'Individual prices'),
+        this.t.choice(user,'catalogBulkCancel',{id:d.id},'Cancel')
+      ]);
+    }
     if(operation==='catalogBulkOperation'){
       if(!['price','stock'].includes(value.kind)||d.stage!=='operation')throw Error('Choose the current bulk operation.');
       d.kind=value.kind;d.stage='method';d.expires=Date.now()+1800000;this.t.store.set(this.bulkKey(user),d);
@@ -380,11 +407,12 @@ export class ProductManager {
     }
     if(operation==='catalogBulkMethod'){
       if(d.stage!=='method'||!['same','different'].includes(value.method))throw Error('Choose the current bulk method.');
-      d.method=value.method;d.stage=value.method==='same'?'skus':'mapping';d.expires=Date.now()+1800000;this.t.store.set(this.bulkKey(user),d);
+      if(d.kind!=='price'||!d.skus?.length)throw Error('Select products before entering prices.');
+      d.method=value.method;d.stage=value.method==='same'?'value':'mapping';d.expires=Date.now()+1800000;this.t.store.set(this.bulkKey(user),d);
       this.t.flows.set(user,{kind:'catalogBulkInput',expires:d.expires});
       const prompt=value.method==='same'
-        ?'Send up to 20 seller SKUs, one per line. I will apply one shared value to all of them.'
-        :'Send up to 20 lines in SKU=VALUE format, one product per line. Example: ITEM-001=9500';
+        ?'Enter one price in '+countryCurrency[this.t.config.country]+'. It will apply to all '+d.skus.length+' selected products.'
+        :'Enter '+d.skus.length+' prices, one per line, in this exact product order:\n'+d.selected.map((item,i)=>(i+1)+'. '+item.label+' ('+item.sku+')').join('\n');
       return this.t.reply(chat,shop.name+'\n'+prompt,[this.t.choice(user,'catalogBulkCancel',{id:d.id},'Cancel'),home]);
     }
     if(operation==='catalogBulkConfirm')return this.bulkConfirm(user,chat,d,value);
@@ -407,12 +435,17 @@ export class ProductManager {
       if(lines.length!==1)throw Error('Enter one shared value.');
       entries=d.skus.map(sku=>({sku,value:lines[0]}));
     }else if(d.stage==='mapping'){
-      entries=lines.map(line=>{
-        const at=line.indexOf('=');
-        if(at<1||at===line.length-1)throw Error('Use SKU=VALUE on every line.');
-        return {sku:line.slice(0,at).trim(),value:line.slice(at+1).trim()};
-      });
-      if(entries.some(x=>!/^[A-Za-z0-9_-]{1,100}$/.test(x.sku))||new Set(entries.map(x=>x.sku.toUpperCase())).size!==entries.length)throw Error('Use unique valid seller SKUs.');
+      if(d.kind==='price'&&d.selected?.length){
+        if(lines.length!==d.selected.length)throw Error('Enter exactly '+d.selected.length+' prices, one per selected product in the displayed order.');
+        entries=d.selected.map((item,index)=>({sku:item.sku,value:lines[index]}));
+      }else{
+        entries=lines.map(line=>{
+          const at=line.indexOf('=');
+          if(at<1||at===line.length-1)throw Error('Use SKU=VALUE on every line.');
+          return {sku:line.slice(0,at).trim(),value:line.slice(at+1).trim()};
+        });
+        if(entries.some(x=>!/^[A-Za-z0-9_-]{1,100}$/.test(x.sku))||new Set(entries.map(x=>x.sku.toUpperCase())).size!==entries.length)throw Error('Use unique valid seller SKUs.');
+      }
     }else throw Error('This bulk input step has expired.');
     const currency=countryCurrency[this.t.config.country];
     if(d.kind==='price'&&!currency)throw Error('This country currency is not configured.');
