@@ -316,9 +316,23 @@ export class SellerTools {
     const shop = (await this.shops(user)).find(entry => entry.id === update?.shopId && (entry.owner === user || user===this.owner));
     if (!update || update.user !== user || !shop) throw new Error('This update is not available to your account.');
     const api = this.getApi(shop,user===this.owner?user:shop.owner); const result = await api.feedStatus(id);
-    const current = result.status === 'COMPLETED' && !Number(result.failed) ? await this.stock(update.variant, api) : undefined;
-    return this.reply(chat, shop.name + '\nUpdate ' + (Number(result.failed) ? 'failed or partly failed' : result.status || 'pending') +
-      (current === undefined ? '' : '\nCurrent stock ' + current + ' · requested ' + update.target), [row('Refresh update', 'feed:' + id), home]);
+    let readback='';
+    if(result.status==='COMPLETED'&&!Number(result.failed)&&Array.isArray(update.variants)){
+      const rows=[];
+      for(const item of update.variants){
+        try{
+          const {variation}=await api.variation(item.sku);
+          const market=variation.businessClients?.find(entry=>entry.code===this.config.businessClient);
+          const current=update.kind==='Bulk product price'?(market?.price?.localValue??market?.price?.value):await this.stock({id:item.id,sku:item.sku},api);
+          rows.push(item.sku+': '+(current??'unavailable')+' · requested '+item.target);
+        }catch{rows.push(item.sku+': readback unavailable · requested '+item.target);}
+      }
+      readback='\n'+rows.join('\n');
+    }else if(result.status==='COMPLETED'&&!Number(result.failed)&&update.variant){
+      const current=await this.stock(update.variant,api);
+      readback=current===undefined?'':'\nCurrent stock '+current+' · requested '+update.target;
+    }
+    return this.reply(chat, shop.name + '\nUpdate ' + (Number(result.failed) ? 'failed or partly failed' : result.status || 'pending') + readback, [row('Refresh update', 'feed:' + id), home]);
   }
   async offerLabel(chat, label, shopId) {
     const user = String(chat), now = Date.now();
@@ -699,6 +713,7 @@ export class SellerTools {
         if (!input.trim()) { await this.reply(chat, 'This step needs a text reply. Use the buttons to leave this form or send the requested value.', [home]); return true; }
         if (flow.expires <= Date.now()) { this.flows.delete(user); throw new Error('This step expired. Open Seller tools again.'); }
         if (flow.kind === 'catalogInput') await this.catalog.input(user, chat, input);
+         if (flow.kind === 'catalogBulkInput') await this.catalog.bulkInput(user, chat, input);
         if (flow.kind === 'search') await this.search(user, chat, flow, input);
         if (flow.kind === 'whatsapp') {
           const result = await this.alerts(user, chat, 'alertSet', input.replace(/[ +()-]/g, ''));
@@ -745,7 +760,7 @@ export class SellerTools {
       } else if (operation === 'review') await this.review(user,chat);
       else if (operation === 'reconcile') await this.reconcile(user,chat,key);
       else if (operation === 'orderMenu') await this.orderMenu(user, chat);
-      else if (operation === 'help') await this.reply(chat, '💬 Help\n\nOrders: open an order to pack it or get its shipping label.\nProducts: browse listings, change stock or add a product. Only shop owners can change listings.\nSettings: link WhatsApp, manage staff and set reminders.\n\nTap Dashboard or send /start whenever you want to start again. Product drafts can be resumed from Products.', [row('Contact support', 'support'), row('My support requests', 'tickets'), home]);
+      else if (operation === 'help') await this.reply(chat, '💬 Help\n\nOrders: open an order to pack it or get its shipping label.\nProducts: browse listings, change stock or price, add products, or bulk-update price and stock by shared value or per-SKU values. Only shop owners can change listings.\nSettings: link WhatsApp, manage staff and set reminders.\n\nTap Dashboard or send /start whenever you want to start again. Product drafts can be resumed from Products.', [row('Contact support', 'support'), row('My support requests', 'tickets'), home]);
       else if (operation === 'connect') {
         this.begin(user);
         await this.reply(chat, 'Connect Jumia\nOpen Vendor Center API settings and copy your Client ID and Refresh Token.\n\nSend /credentials CLIENT_ID REFRESH_TOKEN here. The message is deleted before verification. Setup expires in 10 minutes.', [home]);
@@ -872,10 +887,11 @@ export class SellerTools {
       }
       // Feed identifiers are scoped separately because updates survive process restarts.
     } catch (error) {
-      const draft=this.store.get('productDraft:'+user),catalogStep=action.startsWith('tools:catalog')||flow?.kind==='catalogInput';
+      const draft=this.store.get('productDraft:'+user),bulk=this.store.get('productBulk:'+user),catalogStep=action.startsWith('tools:catalog')||flow?.kind==='catalogInput'||flow?.kind==='catalogBulkInput';
       const owned=draft&&this.store.get('sellerShop:'+draft.shopId)?.owner===user;
       const resumable=catalogStep&&owned&&draft.expires>Date.now()&&!draft.attempted&&!draft.submitted;
-      if(resumable&&draft.step!=='review')this.flows.set(user,{kind:'catalogInput',expires:Date.now()+600000});
+      if(flow?.kind==='catalogBulkInput'&&bulk&&!bulk.attempted&&bulk.expires>Date.now())this.flows.set(user,{kind:'catalogBulkInput',expires:bulk.expires});
+       else if(resumable&&draft.step!=='review')this.flows.set(user,{kind:'catalogInput',expires:Date.now()+600000});
       await this.reply(chat,(error.message || 'Could not complete this step. Open Connection recovery.')+(resumable?'\nYour draft is saved. Correct this step or resume below.':''),[
         ...(resumable?[this.choice(user,'catalogResume',{shopId:draft.shopId},'Resume product draft'),this.catalog.backButton(user,draft)]:[]),home]);
     }
