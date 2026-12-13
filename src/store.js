@@ -408,6 +408,22 @@ export class Store {
       .prepare("UPDATE telegram_jobs SET state=? WHERE id=?")
       .run(state, id);
   }
+  cleanLegacyDeadReplies() {
+    return this.transaction(() => {
+      const before = this.db.prepare(`
+        SELECT COUNT(*) AS count FROM telegram_replies r
+        WHERE r.state='dead'
+          AND NOT EXISTS (SELECT 1 FROM alert_deliveries a WHERE a.id='telegram:' || r.id)
+      `).get().count;
+      this.db.prepare(`
+        DELETE FROM telegram_replies
+        WHERE state='dead'
+          AND NOT EXISTS (SELECT 1 FROM alert_deliveries a WHERE a.id='telegram:' || telegram_replies.id)
+      `).run();
+      const remainingDead = this.db.prepare("SELECT COUNT(*) AS count FROM telegram_replies WHERE state='dead'").get().count;
+      return { deleted: before, remainingDead };
+    });
+  }
   replyQueued(body) {
     return Number(
       this.db
