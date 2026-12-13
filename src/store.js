@@ -433,7 +433,7 @@ export class Store {
           return [{ ...row, body: JSON.parse(this.unseal(row.body)) }];
         } catch {
           this.db
-            .prepare("UPDATE telegram_replies SET state='dead' WHERE id=?")
+            .prepare("UPDATE telegram_replies SET state='dead',last_code='CORRUPT_PAYLOAD' WHERE id=?")
             .run(row.id);
           this.updateAlert('telegram:' + row.id, 'dead', 'CORRUPT_PAYLOAD');
           return [];
@@ -456,8 +456,8 @@ export class Store {
     const state=permanent?'dead':'pending';
     const safeCode=String(code||'NETWORK_ERROR').replace(/[^A-Za-z0-9_]/g,'_').slice(0,100);
     this.transaction(()=>{
-      this.db.prepare('UPDATE telegram_replies SET attempts=?,available=?,state=? WHERE id=?')
-        .run(attempts,now+Math.min(3600000,30000*2**Math.min(attempts-1,7)),state,id);
+      this.db.prepare('UPDATE telegram_replies SET attempts=?,available=?,state=?,last_code=?,last_status=? WHERE id=?')
+        .run(attempts,now+Math.min(3600000,30000*2**Math.min(attempts-1,7)),state,safeCode,Number.isInteger(status)?status:null,id);
       this.updateAlert('telegram:'+id,state,safeCode);
     });
   }
