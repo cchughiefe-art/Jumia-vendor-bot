@@ -356,7 +356,7 @@ export class ProductManager {
     const shop=await this.shop(user,shopId,true);
     const d={id:randomUUID(),shopId,stage:'operation',items:[],expires:Date.now()+1800000};
     this.t.store.set(this.bulkKey(user),d);
-    return this.t.reply(chat,shop.name+'\\nBulk update\\nChoose what to change.',[
+    return this.t.reply(chat,shop.name+'\nBulk update\nChoose what to change.',[
       this.t.choice(user,'catalogBulkOperation',{id:d.id,kind:'price'},'Bulk price'),
       this.t.choice(user,'catalogBulkOperation',{id:d.id,kind:'stock'},'Bulk stock'),
       home
@@ -382,7 +382,7 @@ export class ProductManager {
       const prompt=value.method==='same'
         ?'Send up to 20 seller SKUs, one per line. I will apply one shared value to all of them.'
         :'Send up to 20 lines in SKU=VALUE format, one product per line. Example: ITEM-001=9500';
-      return this.t.reply(chat,shop.name+'\\n'+prompt,[this.t.choice(user,'catalogBulkCancel',{id:d.id},'Cancel'),home]);
+      return this.t.reply(chat,shop.name+'\n'+prompt,[this.t.choice(user,'catalogBulkCancel',{id:d.id},'Cancel'),home]);
     }
     if(operation==='catalogBulkConfirm')return this.bulkConfirm(user,chat,d,value);
     throw Error('Unknown bulk product action.');
@@ -390,7 +390,7 @@ export class ProductManager {
   async bulkInput(user,chat,input){
     const d=this.bulkDraft(user);await this.shop(user,d.shopId,true);
     if(d.attempted)throw Error('This bulk update was already attempted. Check its feed status; do not submit it again.');
-    const lines=input.split(/\\r?\\n/).map(x=>x.trim()).filter(Boolean);
+    const lines=input.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
     if(!lines.length||lines.length>20)throw Error('Enter between 1 and 20 product lines.');
     let entries;
     if(d.stage==='skus'){
@@ -415,10 +415,10 @@ export class ProductManager {
     if(d.kind==='price'&&!currency)throw Error('This country currency is not configured.');
     for(const entry of entries){
       if(d.kind==='price'){
-        if(!/^[1-9]\\d{0,8}(?:\\.\\d{1,2})?$/.test(entry.value))throw Error('Every price must be positive with up to two decimal places.');
+        if(!/^[1-9]\d{0,8}(?:\.\d{1,2})?$/.test(entry.value))throw Error('Every price must be positive with up to two decimal places.');
         entry.target=Number(entry.value);
       }else{
-        if(!/^(0|[1-9]\\d{0,6})$/.test(entry.value)||Number(entry.value)>1000000)throw Error('Every stock value must be a whole number from 0 to 1,000,000.');
+        if(!/^(0|[1-9]\d{0,6})$/.test(entry.value)||Number(entry.value)>1000000)throw Error('Every stock value must be a whole number from 0 to 1,000,000.');
         entry.target=Number(entry.value);
       }
     }
@@ -444,8 +444,8 @@ export class ProductManager {
       items.push({id:variation.id,sku:entry.sku,label:[textValue(product.name),variation.variation,entry.sku].filter(Boolean).join(' · '),current,target:entry.target,original:fingerprint({product,variation}),payload});
     }
     d.items=items;d.stage='review';d.expires=Date.now()+1800000;this.t.store.set(this.bulkKey(user),d);this.t.flows.delete(user);
-    const summary=items.map(x=>x.sku+': '+(d.kind==='price'?currency+' ':'')+x.current+' → '+(d.kind==='price'?currency+' ':'')+x.target).join('\\n');
-    return this.t.reply(chat,shop.name+'\\nBulk '+d.kind+' review\\n'+summary+'\\n\\nNo changes have been sent yet. Confirm once to submit all '+items.length+' items.',[
+    const summary=items.map(x=>x.sku+': '+(d.kind==='price'?currency+' ':'')+x.current+' → '+(d.kind==='price'?currency+' ':'')+x.target).join('\n');
+    return this.t.reply(chat,shop.name+'\nBulk '+d.kind+' review\n'+summary+'\n\nNo changes have been sent yet. Confirm once to submit all '+items.length+' items.',[
       this.t.choice(user,'catalogBulkConfirm',{id:d.id,hash:fingerprint(items)},'Confirm all '+items.length+' changes'),
       this.t.choice(user,'catalogBulkCancel',{id:d.id},'Cancel'),home
     ]);
@@ -476,7 +476,7 @@ export class ProductManager {
       this.t.store.set('toolFeed:'+result.feedId,{createdAt:Date.now(),user,shopId:shop.id,kind:'Bulk product '+d.kind,variants:d.items.map(x=>({id:x.id,sku:x.sku,target:x.target})),target:d.items.length});
       this.t.record(user,shop.id,'Bulk '+d.kind+' submitted',d.items.length+' SKUs');
       this.t.flows.delete(user);
-      return this.t.reply(chat,shop.name+'\\nBulk '+d.kind+' submitted for '+d.items.length+' products. Jumia is processing the feed.',[[{text:'Check update',callback_data:'tools:feed:'+result.feedId}],home]);
+      return this.t.reply(chat,shop.name+'\nBulk '+d.kind+' submitted for '+d.items.length+' products. Jumia is processing the feed.',[[{text:'Check update',callback_data:'tools:feed:'+result.feedId}],home]);
     }finally{this.busy.delete(user);}
   }
   async submit(user,chat,value) {
