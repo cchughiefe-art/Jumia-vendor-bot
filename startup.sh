@@ -29,6 +29,9 @@ if [ -d "$DIR_NAME/.git" ]; then
   else
     git checkout -b "$DEPLOY_BRANCH" "origin/$DEPLOY_BRANCH"
   fi
+  # npm must never rewrite the committed lockfile on the server. Restore only
+  # this generated dependency file before pulling; preserve .env and app data.
+  git restore --source=HEAD --worktree -- package-lock.json
   git pull --ff-only origin "$DEPLOY_BRANCH"
 else
   git clone --branch "$DEPLOY_BRANCH" --single-branch "$REPO_URL" "$DIR_NAME"
@@ -41,8 +44,7 @@ if [ ! -f .env ]; then
   exit 1
 fi
 
-npm install --package-lock-only --ignore-scripts
-npm ci
+npm ci --ignore-scripts
 pm2 delete jumia-bot >/dev/null 2>&1 || true
 pm2 start start.mjs --name "jumia-bot" --interpreter node
 pm2 save
