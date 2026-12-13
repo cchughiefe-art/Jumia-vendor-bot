@@ -29,13 +29,15 @@ export function createTelegramUpdateProcessor({
     const flows = sellerTools.flows;
     const flow = flows && typeof flows.get === 'function' ? flows.get(user) : undefined;
     const legacyCatalogFlow = flows && typeof flows.has === 'function' && flows.has(user);
+    const activeFlow = flow && (!flow.expires || flow.expires > Date.now()) ? flow : undefined;
     const catalogReply = !callback && (
-      (flow?.kind === 'catalogInput' && (!flow.expires || flow.expires > Date.now())) ||
-      (!flow && legacyCatalogFlow)
+      activeFlow?.kind === 'catalogInput' || (!flow && legacyCatalogFlow)
     );
+    const receiptFlow = !callback && Array.isArray(message.photo) && store.get('billingReceiptFlow:' + user);
+    const ordinaryFormReply = !callback && !catalogReply && Boolean(activeFlow || (receiptFlow && (!receiptFlow.expires || receiptFlow.expires > Date.now())));
     if (callback && Number.isInteger(message.message_id)) {
       context.messageId = message.message_id;
-    } else if (!callback && !catalogReply) {
+    } else if (ordinaryFormReply) {
       const activeMenu = store.get('telegramMenu:' + user);
       if (Number.isInteger(activeMenu?.messageId)) context.messageId = activeMenu.messageId;
     }
