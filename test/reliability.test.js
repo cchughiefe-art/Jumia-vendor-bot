@@ -47,3 +47,30 @@ test('encrypted full recovery bundle restores credentials, WhatsApp state, queue
 test('off-host receipt requires byte-for-byte verified download and refuses a forged file path',async()=>{
  const bytes=Buffer.from('encrypted snapshot'),telegram=async(method)=>method==='sendDocument'?{document:{file_id:'file-1'}}:{file_path:'documents/file_1.enc'};const r=await sendRecoveryToTelegram(bytes,telegram,'fake','100',async()=>new Response(bytes));assert.equal(r.verified,true);await assert.rejects(sendRecoveryToTelegram(bytes,telegram,'fake','100',async()=>new Response('corrupt')),/hash mismatch/);await assert.rejects(sendRecoveryToTelegram(bytes,async m=>m==='sendDocument'?{document:{file_id:'1'}}:{file_path:'../secret'},'fake','100'),/Invalid backup/);
 });
+
+
+test('legacy cleanup deletes only dead Telegram replies without alert tracking',async t=>{
+ const {store}=await fixture(t);
+ const legacy=store.replyQueued({chat_id:'200',text:'old failure'});
+ store.replyFailed(legacy,400);
+ const tracked=store.queueOrderReply({chat_id:'200',text:'tracked failure'},'shop','200','ORDER-1');
+ store.replyFailed(tracked,400);
+ const pending=store.replyQueued({chat_id:'200',text:'still pending'});
+ const result=store.cleanLegacyDeadReplies();
+ assert.deepEqual(result,{deleted:1,remainingDead:1});
+ assert.equal(store.db.prepare('SELECT COUNT(*) n FROM telegram_replies WHERE id=?').get(legacy).n,0);
+ assert.equal(store.db.prepare('SELECT state FROM telegram_replies WHERE id=?').get(tracked).state,'dead');
+ assert.equal(store.db.prepare('SELECT state FROM telegram_replies WHERE id=?').get(pending).state,'pending');
+});
+
+test('Telegram mode does not report unused legacy owner monitor as unhealthy',async t=>{
+ const {store}=await fixture(t);
+ const now=Date.now(),operations=new Operations(store);
+ operations.success('telegram');
+ store.set('operations:lastBackup',{at:now,verified:true});
+ store.set('operations:remoteBackup',{at:now,verified:true});
+ const h=serviceHealth({store,operations,supervisor:{snapshot:()=>({})},wa:{online:true},
+  monitor:{health:{lastSuccess:null,lastError:null}},telegramEnabled:true,initialized:true,
+  stopped:false,started:now-300000});
+ assert.equal(h.issues.some(issue=>issue.code==='OWNER_SCAN_UNHEALTHY'),false);
+});
