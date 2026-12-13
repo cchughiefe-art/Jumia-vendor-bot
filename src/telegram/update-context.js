@@ -24,10 +24,9 @@ export function createTelegramUpdateProcessor({
       whatsappStep: action === 'tools:whatsapp' ? 'number' : ['tools:verify', 'tools:resendVerify'].includes(action) ? 'code' : undefined
     });
     const context = navigation.enter(user, action);
+    // Button callbacks update the existing menu. User messages start a new bot
+    // reply so the next prompt appears directly beneath the user's answer.
     if (callback && typeof message.text === 'string' && Number.isInteger(message.message_id)) context.messageId = message.message_id;
-    else if (!callback && sellerTools.flows.has(user) && !action.startsWith('/')) {
-      context.messageId = store.get('telegramMenu:' + user)?.messageId;
-    }
     return navigationContext.run(context, () => processBody(incoming));
   };
 }
