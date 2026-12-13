@@ -185,7 +185,7 @@ export class ProductManager {
       const additions=result.rows.filter(item=>!job.rows.has(String(item.code)));
       for(const item of result.rows)job.rows.set(String(item.code),item);
       job.total=result.pages;job.complete=job.page>=result.pages;job.page++;
-      if(additions.some(item=>referenceScore(job.kind,item,job.queries)>= (job.kind==='categories'?700:950))){job.matched=true;break;}
+      if(additions.some(item=>referenceScore(job.kind,item,job.queries)>0)){job.matched=true;break;}
     }
   }
   async showLookup(job,{failed=false,pending=false}={}) {
