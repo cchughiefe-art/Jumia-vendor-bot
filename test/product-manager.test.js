@@ -184,6 +184,33 @@ test('product Back leaves the first required detail instead of looping on attrib
   assert.equal(f.tools.catalog.draft(user).step,'stock');
   assert.equal(f.requests.filter(r=>r.options.method==='POST').length,0);
 });
+test('category browser walks Jumia category paths one level at a time and supports Back',async t=>{
+  const f=fixture(t);
+  const light={code:501,name:'Book Lights',completePath:'Home & Office / Lighting / Novelty Lighting / Book Lights',hasChildren:false,attributeSet:{sid:attributeId}};
+  const desk={code:502,name:'Desk Lamps',completePath:'Home & Office / Lighting / Desk Lamps',hasChildren:false,attributeSet:{sid:attributeId}};
+  const phone={code:503,name:'Phone Cases',completePath:'Phones & Tablets / Accessories / Phone Cases',hasChildren:false,attributeSet:{sid:attributeId}};
+  searchDraft(f,'categorySearch','USB Smart Voice Control LED Ring Light - Flexible Gooseneck (LW02) - White');
+  f.setReference('categories',()=>({categories:[light,desk,phone],page:{current:1,totalOfPages:1}}));
+  await f.tools.catalog.browseCategories(user,user,[]);
+  assert.ok(f.replies.at(-1).buttons.flat().some(b=>b.text==='Home & Office'));
+  await f.tap('Home & Office');
+  assert.ok(f.replies.at(-1).buttons.flat().some(b=>b.text==='Lighting'));
+  await f.tap('Lighting');
+  assert.ok(f.replies.at(-1).buttons.flat().some(b=>b.text==='Novelty Lighting'));
+  assert.ok(f.replies.at(-1).buttons.flat().some(b=>b.text==='Desk Lamps'));
+  await f.tap('⬅️ Back');
+  assert.ok(f.replies.at(-1).buttons.flat().some(b=>b.text==='Lighting'));
+  await f.tap('Lighting');
+  await f.tap('Novelty Lighting');
+  assert.match(f.replies.at(-1).text,/Home & Office > Lighting > Novelty Lighting > Book Lights/);
+  assert.ok(f.replies.at(-1).buttons.flat().some(b=>b.text==='Confirm Book Lights'));
+  assert.equal(f.tools.catalog.draft(user).data.category,undefined);
+  await f.tap('Confirm Book Lights');
+  assert.equal(f.tools.catalog.draft(user).data.category.code,501);
+  assert.equal(f.tools.catalog.draft(user).step,'brandSearch');
+  assert.equal(f.requests.filter(r=>r.options.method==='POST').length,0);
+});
+
 function fixture(t) {
   const dir=mkdtempSync(join(tmpdir(),'product-bot-')),store=new Store(dir,randomBytes(32).toString('base64'));
   const replies=[],requests=[],references={};let failWrite=false,existing=false;
