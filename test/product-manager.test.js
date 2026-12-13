@@ -277,3 +277,41 @@ test('product form ignores navigation callbacks instead of validating an empty v
   await f.tools.handle(user,user,'','tools:catalog');assert.match(f.replies.at(-1).text,/Manage products/);
 });
 
+
+test('bulk stock supports one shared value with an explicit review and one feed',async t=>{
+  const f=fixture(t);
+  await f.tools.catalog.bulkStart(user,user,shopId);
+  await f.tap('Bulk stock');
+  await f.tap('Same value');
+  await f.tools.handle(user,user,'GLASS');
+  await f.tools.handle(user,user,'12');
+  assert.match(f.replies.at(-1).text,/Bulk stock review/);
+  assert.equal(f.requests.filter(r=>r.options.method==='POST').length,0);
+  await f.tap('Confirm all');
+  const write=f.requests.find(r=>r.options.method==='POST');
+  assert.equal(write.path,'/feeds/products/stock');
+  assert.deepEqual(write.options.body.products,[{id:variantId,sellerSku:'GLASS',stock:12}]);
+  assert.equal(f.store.get('toolFeed:'+feedId).variants[0].sku,'GLASS');
+  assert.equal(f.tools.flows.has(user),false);
+});
+test('bulk price supports different values per SKU and preserves the global price',async t=>{
+  const f=fixture(t);
+  f.current.variation.globalPrice={currency:'USD',value:12};
+  await f.tools.catalog.bulkStart(user,user,shopId);
+  await f.tap('Bulk price');
+  await f.tap('Different value');
+  await f.tools.handle(user,user,'GLASS=9500');
+  assert.match(f.replies.at(-1).text,/NGN 8000 → NGN 9500/);
+  await f.tap('Confirm all');
+  const write=f.requests.find(r=>r.options.method==='POST');
+  assert.equal(write.path,'/feeds/products/price');
+  assert.deepEqual(write.options.body.products[0].price,{currency:'USD',value:12});
+  assert.deepEqual(write.options.body.products[0].businessClients,[{businessClientCode:'jumia-ng',price:{currency:'NGN',value:9500,salePrice:{value:null,startAt:null,endAt:null}}}]);
+});
+test('bulk input rejects duplicate SKUs and invalid per-SKU prices before any write',async t=>{
+  const f=fixture(t);
+  await f.tools.catalog.bulkStart(user,user,shopId);await f.tap('Bulk stock');await f.tap('Different value');
+  await assert.rejects(f.tools.catalog.bulkInput(user,user,'GLASS=10\\nGLASS=20'),/unique/);
+  await assert.rejects(f.tools.catalog.bulkInput(user,user,'GLASS=0'),/positive/);
+  assert.equal(f.requests.filter(r=>r.options.method==='POST').length,0);
+});
