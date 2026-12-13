@@ -170,6 +170,7 @@ export class ProductManager {
     const d=this.draft(user);
     if(d.step!=='categorySearch'||d.attempted||d.submitted)throw Error('Category browsing is only available during product creation.');
     if(!Array.isArray(path)||path.length>12||path.some(x=>typeof x!=='string'||!x.trim()||x.length>120))throw Error('Invalid category path. Start browsing again.');
+    this.cancelLookup(user);
     const shop=await this.shop(user,d.shopId,true),api=this.t.getApi(shop),rows=[];
     let pages=1;
     for(let page=1;page<=pages;page++){
