@@ -354,6 +354,9 @@ export class ProductManager {
   }
   async bulkStart(user,chat,shopId){
     const shop=await this.shop(user,shopId,true);
+    const previous=this.t.store.get(this.bulkKey(user));
+    if(previous?.attempted&&!previous.submitted)throw Error('A previous bulk write has an uncertain result. Review Operations needing review before starting another bulk update.');
+    this.t.flows.delete(user);
     const d={id:randomUUID(),shopId,stage:'operation',items:[],expires:Date.now()+1800000};
     this.t.store.set(this.bulkKey(user),d);
     return this.t.reply(chat,shop.name+'\nBulk update\nChoose what to change.',[
@@ -473,6 +476,7 @@ export class ProductManager {
       d.attempted=true;d.attemptedAt=Date.now();this.t.store.set(this.bulkKey(user),d);
       const result=await api.request('/feeds/products/'+d.kind,{method:'POST',body:{shopId:shop.id,products:d.items.map(x=>x.payload)}});
       if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(result.feedId||''))throw Error('No valid feed reference returned. Check Vendor Center before retrying.');
+      d.submitted=result.feedId;this.t.store.set(this.bulkKey(user),d);
       this.t.store.set('toolFeed:'+result.feedId,{createdAt:Date.now(),user,shopId:shop.id,kind:'Bulk product '+d.kind,variants:d.items.map(x=>({id:x.id,sku:x.sku,target:x.target})),target:d.items.length});
       this.t.record(user,shop.id,'Bulk '+d.kind+' submitted',d.items.length+' SKUs');
       this.t.flows.delete(user);
