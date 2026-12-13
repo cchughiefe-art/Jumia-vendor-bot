@@ -26,7 +26,34 @@ export class Commands {
     const [prefix, command = 'help', ...a] = text.trim().split(/\s+/);
     if (prefix !== '!j') return null;
     if (command === 'help') return HELP;
-    if (command === 'health') return JSON.stringify({ orders: this.monitor.health, queuedNotices: this.store.db.prepare('SELECT count(*) n FROM outbox').get().n, country: this.config.country, shop: this.config.shopId || 'all authorized shops', pendingFeeds: (this.store.get('pendingFeeds') || []).length }, null, 2);
+    if (command === 'health') {
+      const replyCounts = Object.fromEntries(this.store.db.prepare('SELECT state,COUNT(*) n FROM telegram_replies GROUP BY state').all().map(row => [row.state, row.n]));
+      const lastFailure = this.store.db.prepare(`
+        SELECT r.attempts, r.created, r.available, a.code, a.updated
+        FROM telegram_replies r
+        LEFT JOIN alert_deliveries a ON a.id = 'telegram:' || r.id
+        WHERE r.state = 'dead'
+        ORDER BY COALESCE(a.updated, r.created) DESC, r.id DESC
+        LIMIT 1
+      `).get();
+      return JSON.stringify({
+        orders: this.monitor.health,
+        queuedNotices: this.store.db.prepare('SELECT count(*) n FROM outbox').get().n,
+        country: this.config.country,
+        shop: this.config.shopId || 'all authorized shops',
+        pendingFeeds: (this.store.get('pendingFeeds') || []).length,
+        telegramReplies: {
+          pending: replyCounts.pending || 0,
+          dead: replyCounts.dead || 0,
+          lastFailure: lastFailure ? {
+            code: lastFailure.code || 'UNKNOWN',
+            attempts: lastFailure.attempts,
+            createdAt: new Date(lastFailure.created).toISOString(),
+            lastUpdatedAt: lastFailure.updated ? new Date(lastFailure.updated).toISOString() : null
+          } : null
+        }
+      }, null, 2);
+    }
     if (command === 'sync') { await this.monitor.scan(); return 'Order scan completed; pending alerts will be delivered.'; }
     if (command === 'orders') {
       const found = [];
