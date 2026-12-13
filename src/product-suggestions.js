@@ -22,6 +22,11 @@ const distance = (a, b) => {
   return row[b.length];
 };
 export function referenceScore(kind, item, keyword) {
+  if (Array.isArray(keyword)) {
+    const scores = [...new Set(keyword.map(value => String(value || '').trim()).filter(Boolean))].map(value => referenceScore(kind, item, value));
+    const positive = scores.filter(score => score > 0).sort((a,b) => b-a);
+    return positive.length ? positive[0] + Math.min(3, positive.length - 1) * 40 : 0;
+  }
   const name = normalized(item.name), query = normalized(keyword);
   if (!query || !name) return 0;
   if (name === query) return 1000;
