@@ -194,18 +194,19 @@ export class Jumia {
       }
       if (!r.ok) {
         const error = new ApiError(r.status, r.headers.get("x-request-id"));
-        if (
-          (path === "/orders/pack" || path === "/v2/orders/pack") &&
-          r.status === 400
-        ) {
-          const details = await r.json().catch(() => null);
-          if (typeof details?.message === "string") {
-            const reason = details.message
-              .replace(/[\u0000-\u001f\u007f]/g, " ")
-              .trim()
-              .slice(0, 250);
-            if (reason) error.message += " — " + reason;
-          }
+        // Jumia's GOP API returns a useful JSON message for order-query
+        // validation failures. Keep only a short, control-character-free
+        // message; never log headers, tokens, or the raw response body.
+        const details = await r.json().catch(() => null);
+        const rawReason = typeof details?.message === "string"
+          ? details.message
+          : typeof details?.error_description === "string"
+            ? details.error_description
+            : "";
+        const reason = rawReason.replace(/[\x00-\x1f\x7f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 250);
+        if (reason) {
+          error.detail = reason;
+          error.message += " — " + reason;
         }
         throw error;
       }

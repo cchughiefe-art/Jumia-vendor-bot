@@ -12,7 +12,8 @@ export function createOrderAlertStatus({
       const count = state => counts.find(row => row.state === state)?.count || 0;
       return shop.name + '\nLast scan: ' + time(scan.attemptedAt) + '\nLast successful scan: ' + time(scan.lastSuccess) +
         '\nRows checked: ' + (scan.checked ?? 0) + '\nQueued by last scan: Telegram ' + (scan.telegramQueued ?? 0) + ', WhatsApp ' + (scan.whatsappQueued ?? 0) +
-        '\nScan result: ' + (scan.failures ? scan.failures + ' failure(s), ' + scan.code : scan.attemptedAt ? 'Completed' : 'Not run') +
+        '\nScan result: ' + (scan.failures ? scan.failures + ' failure(s), ' + scan.code + (scan.detail ? ' · ' + scan.detail : '') : scan.attemptedAt ? 'Completed' : 'Not run') +
+        '\n' + (scan.code === 'HTTP_403' ? 'Jumia denied order access. The connected Vendor Center application/user needs the VC - Order Viewer or VC - Order Manager role.' : '') +
         '\nWhatsApp destination: ' + (destination ? 'Linked' : 'Not linked') + '\nWhatsApp queue: ' + count('pending') + ' waiting, ' + count('dead') + ' need attention';
     });
     const replies = store.db.prepare("SELECT COUNT(*) count FROM telegram_replies WHERE tenant=? AND state='pending'").get(user).count;

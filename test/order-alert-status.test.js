@@ -48,3 +48,13 @@ test('order alert status does not expose another owner shop', async () => {
   assert.doesNotMatch(h.replies[0][1], /Other shop/);
   assert.match(h.replies[0][1], /No owned shops connected/);
 });
+
+test('order alert status explains the Jumia role required after HTTP 403', async () => {
+  const h = fixture({ shops: [{ id: 'shop-1', owner: '100', name: 'Pilot shop' }] });
+  h.store.get = key => key === 'sellerOrderScan:shop-1'
+    ? { attemptedAt: 1000, failures: 1, code: 'HTTP_403', detail: 'Forbidden' }
+    : undefined;
+  await h.status('100', '100');
+  assert.match(h.replies[0][1], /VC - Order Viewer or VC - Order Manager/);
+  assert.match(h.replies[0][1], /Forbidden/);
+});
