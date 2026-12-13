@@ -120,7 +120,7 @@ export class ProductManager {
     const d = this.draft(user); await this.shop(user, d.shopId, true);
     if (d.submitted || d.attempted) return this.t.reply(chat, d.submitted?'This product was submitted to Jumia. Check its update before making another change.':'This product submission is uncertain. Review its current Jumia state before starting another product with the same SKU.', [
       ...(d.submitted?[[{text:'Check product update',callback_data:'tools:feed:'+d.submitted}]]:[[{text:'Review operations',callback_data:'tools:review'}]]),home]);
-    const labels = { name:'Send the product name (3–200 characters).', description:'Describe the actual product: model, features, condition and what is included (20–10,000 characters).', sellerSku:'Choose the suggested SKU below, or type your own unique code.', variation:'Choose the actual colour or size below, or type another variation. Use Standard when there is no colour/size variation.', categorySearch:'Choose a suggested Jumia category, or type a keyword. Related terms such as Earbuds and Headsets are supported.', brandSearch:'Search the brand printed on the product or packaging. Generic is only for a genuinely unbranded product; it is not a substitute for a missing brand.', images:'Send product photos directly here, one at a time, or paste 1–8 public HTTPS image links. The first image is the main image. When finished, tap Done with images.', price:'Send the regular selling price in ' + countryCurrency[this.t.config.country] + ' (no currency symbols).', stock:'Send the initial total stock (0–1,000,000).' };
+    const labels = { name:'Send the product name (3–200 characters).', description:'Describe the actual product: model, features, condition and what is included (20–10,000 characters).', sellerSku:'Choose the suggested SKU below, or type your own unique code.', variation:'Choose the actual colour or size below, or type another variation. Use Standard when there is no colour/size variation.', categorySearch:'Choose a suggested Jumia category, type a keyword, or browse Jumia categories one level at a time.', brandSearch:'Search the brand printed on the product or packaging. Generic is only for a genuinely unbranded product; it is not a substitute for a missing brand.', images:'Send product photos directly here, one at a time, or paste 1–8 public HTTPS image links. The first image is the main image. When finished, tap Done with images.', price:'Send the regular selling price in ' + countryCurrency[this.t.config.country] + ' (no currency symbols).', stock:'Send the initial total stock (0–1,000,000).' };
     if (d.step === 'review') return this.preview(user, chat, d);
     if (d.step === 'attribute') {
       d.attributeMode ||= 'required';
@@ -146,6 +146,7 @@ export class ProductManager {
     }
     if(d.step==='variation') for(const input of variationSuggestions(textValue(d.data.name)))suggestions.push(this.t.choice(user,'catalogSuggested',{draft:d.id,step:d.step,input},input));
     if(d.step==='images'&&d.data.images?.length)suggestions.push(this.t.choice(user,'catalogImagesDone',{draft:d.id},'Done with images ('+d.data.images.length+')'));
+    if(d.step==='categorySearch') suggestions.push(this.t.choice(user,'catalogCategoryBrowseStart',{draft:d.id},'I don\'t know · Browse categories'));
     if(d.step==='brandSearch') {
       const hint=brandHint(textValue(d.data.name));
       if(hint)suggestions.push(this.t.choice(user,'catalogSearch',{draft:d.id,step:d.step,kind:'brands',keyword:hint},'Search '+hint+' (from product name)'));
@@ -163,7 +164,39 @@ export class ProductManager {
       if (!Array.isArray(result[kind]) || !Number.isInteger(result.page?.totalOfPages) || result.page.totalOfPages < 0 || result.page.totalOfPages > 10000 || (Number.isInteger(result.page.current)&&result.page.current!==page)) throw Error('Jumia did not return valid ' + kind + '.');
       cached={ rows:result[kind], pages:result.page.totalOfPages, at:Date.now() }; this.t.store.set(key,cached);
     }
-    return { ...cached, rows:cached.rows.filter(item => /^\d+$/.test(String(item.code)) && Number.isSafeInteger(Number(item.code)) && typeof item.name==='string' && (kind !== 'categories' || (!item.hasChildren && /^[a-f0-9-]{36}$/i.test(item.attributeSet?.sid||''))) && referenceScore(kind,item,keyword)>0) };
+    return { ...cached, rows:cached.rows.filter(item => /^\d+$/.test(String(item.code)) && Number.isSafeInteger(Number(item.code)) && typeof item.name==='string' && (kind !== 'categories' || (!item.hasChildren && /^[a-f0-9-]{36}$/i.test(item.attributeSet?.sid||''))) && (kind === 'categories' || referenceScore(kind,item,keyword)>0)) };
+  }
+  async browseCategories(user,chat,path=[]) {
+    const d=this.draft(user);
+    if(d.step!=='categorySearch'||d.attempted||d.submitted)throw Error('Category browsing is only available during product creation.');
+    if(!Array.isArray(path)||path.length>12||path.some(x=>typeof x!=='string'||!x.trim()||x.length>120))throw Error('Invalid category path. Start browsing again.');
+    const shop=await this.shop(user,d.shopId,true),api=this.t.getApi(shop),rows=[];
+    let pages=1;
+    for(let page=1;page<=pages;page++){
+      if(page>200)throw Error('Jumia returned an unusually large category catalogue. Use category search instead.');
+      const result=await this.references(api,'categories',[],page);
+      pages=result.pages;
+      rows.push(...result.rows);
+    }
+    if(!rows.length)throw Error('Jumia returned no selectable categories. Try searching by product type.');
+    const paths=rows.map(item=>({item,parts:String(item.completePath||'').split('/').map(x=>x.trim()).filter(Boolean)})).filter(x=>x.parts.length);
+    const prefix=path.map(normalized);
+    const matches=paths.filter(x=>prefix.every((part,i)=>normalized(x.parts[i])===part));
+    if(path.length&&!matches.length)throw Error('That category branch is no longer available. Start browsing again.');
+    const children=[...new Set(matches.filter(x=>x.parts.length>path.length).map(x=>x.parts[path.length]))].sort((a,b)=>a.localeCompare(b));
+    const exact=matches.find(x=>x.parts.length===path.length&&x.parts.every((part,i)=>normalized(part)===prefix[i]));
+    d.categoryBrowse={path:[...path]};this.save(user,d,{checkpoint:false});
+    const buttons=children.slice(0,80).map(name=>this.t.choice(user,'catalogCategoryBrowse',{draft:d.id,path:[...path,name]},name));
+    let message='Browse Jumia categories';
+    if(path.length)message+='\\n'+path.join(' > ');
+    if(children.length)message+='\\nChoose the next category level.';
+    if(exact){
+      message+='\\n\\nFinal category found. Confirm this exact category before continuing:';
+      buttons.push(this.t.choice(user,'catalogCategory',{draft:d.id,item:exact.item},'Confirm '+exact.item.name));
+    }
+    if(!children.length&&!exact)message+='\\nNo further categories were found here. Go back and choose another branch.';
+    buttons.push(this.t.choice(user,'catalogCategoryBrowseBack',{draft:d.id,path:path.length?path.slice(0,-1):[]},path.length?'⬅️ Back':'⬅️ Back to product category search'));
+    return this.t.reply(chat,message,[...buttons,home]);
   }
   cancelLookup(user) {
     const job=this.searches.get(user);if(job)job.cancelled=true;
@@ -209,6 +242,7 @@ export class ProductManager {
     if(job.kind==='brands'&&!pending)message+='\nSimilar spellings are suggestions, not brand corrections. Generic is only for genuinely unbranded items.';
     if(job.kind==='categories'&&rows.length)message+='\n\n'+rows.map((item,i)=>(i+1)+'. '+(item.completePath||item.name)).join('\n').slice(0,2000);
     if(!pending&&(!job.complete||failed))buttons.push(this.t.choice(job.user,'catalogSearch',{draft:d.id,step:d.step,kind:job.kind,keyword:job.keyword,page:failed?1:job.page},failed?'Retry search':'Find more matches'));
+    if(job.kind==='categories')buttons.push(this.t.choice(job.user,'catalogCategoryBrowseStart',{draft:d.id},'I don\'t know · Browse categories'));
     if(job.kind==='categories')for(const hint of categoryHints(job.keyword).slice(0,3))if(normalized(hint)!==normalized(job.keyword))buttons.push(this.t.choice(job.user,'catalogSearch',{draft:d.id,step:d.step,kind:job.kind,keyword:hint},'Try '+hint));
     if(job.kind==='brands'&&normalized(job.keyword)!=='generic')buttons.push(this.t.choice(job.user,'catalogSearch',{draft:d.id,step:d.step,kind:job.kind,keyword:'Generic'},'Unbranded only: find Generic'));
     return this.t.reply(job.chat,message+(job.suggested?'\nProduct: ':'\nSearch: ')+job.keyword+(job.kind==='categories'&&!job.suggested&&job.queries.length>1?'\nAlso matched against product name: '+job.queries.find(q=>q!==job.keyword):''),[...buttons,this.backButton(job.user,d),home]);
@@ -334,6 +368,9 @@ export class ProductManager {
       if(d.step!==value.step||!['sellerSku','variation'].includes(d.step))throw Error('Use suggestions on the current product step.');
       return this.input(user,chat,value.input);
     }
+    if(operation==='catalogCategoryBrowseStart') { if(d.step!=='categorySearch')throw Error('Category step changed.'); return this.browseCategories(user,chat,[]); }
+    if(operation==='catalogCategoryBrowse') { if(d.step!=='categorySearch'||d.id!==value.draft)throw Error('Category browsing expired.'); return this.browseCategories(user,chat,value.path); }
+    if(operation==='catalogCategoryBrowseBack') { if(d.step!=='categorySearch'||d.id!==value.draft)throw Error('Category browsing expired.'); if(!value.path?.length)return this.prompt(user,chat,{manual:true}); return this.browseCategories(user,chat,value.path); }
     if(operation==='catalogSearch') {
       if(d.step!==value.step)throw Error('Search step changed. Use the current product step.');
       return this.lookup(user,chat,value.kind,value.keyword,value.page||1);
