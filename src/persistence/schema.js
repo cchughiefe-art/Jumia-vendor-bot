@@ -1,4 +1,4 @@
-export const CURRENT_SCHEMA_VERSION = 2;
+export const CURRENT_SCHEMA_VERSION = 3;
 
 /**
  * Create and migrate the SQLite schema without changing existing table names,
@@ -51,5 +51,9 @@ export function initializeSchema(db, { snapshot = false, now = Date.now } = {}) 
     CREATE TABLE IF NOT EXISTS billing_order_usage (id TEXT PRIMARY KEY,user TEXT NOT NULL,state TEXT NOT NULL,body TEXT NOT NULL,created INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS billing_payments (reference_digest TEXT PRIMARY KEY,invoice_id TEXT NOT NULL UNIQUE,user TEXT NOT NULL);
   `);
+  const replyColumns = new Set(db.prepare('PRAGMA table_info(telegram_replies)').all().map(column => column.name));
+  if (!replyColumns.has('last_code')) db.exec('ALTER TABLE telegram_replies ADD COLUMN last_code TEXT');
+  if (!replyColumns.has('last_status')) db.exec('ALTER TABLE telegram_replies ADD COLUMN last_status INTEGER');
+  db.exec('PRAGMA user_version=3');
   return { version: CURRENT_SCHEMA_VERSION };
 }
