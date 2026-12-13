@@ -45,6 +45,6 @@ test('full application starts, serves candidate readiness, persists a dashboard 
   assert.equal(ready?.release,'smoke-test',output);
   await new Promise(resolve=>setTimeout(resolve,100));
   const database=new DatabaseSync(join(dir,'data','bot.db'),{readOnly:true});
-  try{assert.equal(database.prepare('PRAGMA user_version').get().user_version,2);for(let attempt=0;attempt<150&&database.prepare('SELECT state FROM telegram_jobs WHERE id=1').get()?.state!=='done';attempt++)await new Promise(resolve=>setTimeout(resolve,30));assert.equal(database.prepare('SELECT state FROM telegram_jobs WHERE id=1').get()?.state,'done');assert.equal(database.prepare('SELECT COUNT(*) n FROM telegram_replies').get().n,0);}finally{database.close();}
+  try{assert.equal(database.prepare('PRAGMA user_version').get().user_version,3);for(let attempt=0;attempt<150&&database.prepare('SELECT state FROM telegram_jobs WHERE id=1').get()?.state!=='done';attempt++)await new Promise(resolve=>setTimeout(resolve,30));assert.equal(database.prepare('SELECT state FROM telegram_jobs WHERE id=1').get()?.state,'done');assert.equal(database.prepare('SELECT COUNT(*) n FROM telegram_replies').get().n,0);}finally{database.close();}
   const exit=new Promise(resolve=>child.once('exit',code=>resolve(code)));child.kill('SIGTERM');assert.equal(await exit,0,output);
 });
