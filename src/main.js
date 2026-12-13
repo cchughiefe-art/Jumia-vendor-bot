@@ -6,6 +6,7 @@ import { BulkFulfillment } from './bulk-fulfillment.js';
 import { CancellationAlerts } from './cancellations.js';
 import { TelegramPanels } from './telegram-panels.js';
 import { createTelegramClient } from './telegram/client.js';
+import { createProductImageUploader } from './product-image-upload.js';
 import { createTelegramReplyDelivery } from './telegram/reply-delivery.js';
 import { publishTelegramProfile } from './telegram/profile.js';
 import { createDashboardRefreshScheduler } from './telegram/dashboard-refresh.js';
@@ -104,6 +105,12 @@ const telegramClient = createTelegramClient({
   wait: delay
 });
 const telegram = (method, body) => telegramClient.call(method, body);
+const uploadProductImage = createProductImageUploader({
+  telegramClient,
+  cloudName: process.env.CLOUDINARY_CLOUD_NAME?.trim(),
+  apiKey: process.env.CLOUDINARY_API_KEY?.trim(),
+  apiSecret: process.env.CLOUDINARY_API_SECRET?.trim()
+});
 
 const sellerShopClient = createSellerShopClient({Jumia,store,config:c,owner:telegramOwner,api});
 const sellerShopApi = sellerShopClient.sellerShopApi;
@@ -360,7 +367,7 @@ const monitor = new Monitor(api, store, c, sendWhatsAppNotice);
 commands = new Commands(api, store, c, monitor);
 const sellerTools = new SellerTools({
   store, config: c, owner: telegramOwner, ownerApi: api, wa, reply: telegramReply, telegram,
-  getApi: sellerShopApi, stock: readGlobalStock, photo: catalogPhoto,
+  getApi: sellerShopApi, stock: readGlobalStock, photo: catalogPhoto, uploadProductImage,
   dashboard: sellerDashboard, begin: user => onboarding.begin(user), cancel:user=>onboarding.cancel(user), alerts: configureAccountAlerts
 });
 const bulkFulfillment=new BulkFulfillment({store,owner:telegramOwner,shops:user=>sellerTools.shops(user),getApi:sellerShopApi,writeError:user=>sellerTools.writeError(user),reply:telegramReply,providers:availableProviders,sendLabel:sendShippingLabel,record:(...args)=>sellerTools.record(...args)});
