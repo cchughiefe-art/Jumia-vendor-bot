@@ -16,8 +16,12 @@ export function createOrderAlertStatus({
         '\n' + (scan.code === 'HTTP_403' ? 'Jumia denied order access. The connected Vendor Center application/user needs the VC - Order Viewer or VC - Order Manager role.' : '') +
         '\nWhatsApp destination: ' + (destination ? 'Linked' : 'Not linked') + '\nWhatsApp queue: ' + count('pending') + ' waiting, ' + count('dead') + ' need attention';
     });
-    const replies = store.db.prepare("SELECT COUNT(*) count FROM telegram_replies WHERE tenant=? AND state='pending'").get(user).count;
+    const telegramCounts = store.db.prepare("SELECT state,COUNT(*) count FROM telegram_replies WHERE tenant=? GROUP BY state").all(user);
+    const telegramCount = state => telegramCounts.find(row => row.state === state)?.count || 0;
+    const lastTelegramFailure = store.db.prepare("SELECT code FROM alert_deliveries WHERE owner=? AND channel='Telegram' AND state='dead' ORDER BY updated DESC LIMIT 1").get(user)?.code;
     return reply(chat, 'Order alert status · ' + release.slice(0, 12) + '\nWhatsApp: ' + (whatsappOnline() ? 'Connected' : 'Offline') +
-      '\nTelegram messages waiting: ' + replies + '\n\n' + (sections.join('\n\n') || 'No owned shops connected.'), [[{ text: '🏠 Dashboard', callback_data: 'home:menu' }]]);
+      '\nTelegram messages: ' + telegramCount('pending') + ' waiting, ' + telegramCount('dead') + ' failed' +
+      (lastTelegramFailure ? '\nLast Telegram failure: ' + String(lastTelegramFailure).slice(0, 100) : '') +
+      '\n\n' + (sections.join('\n\n') || 'No owned shops connected.'), [[{ text: '🏠 Dashboard', callback_data: 'home:menu' }]]);
   };
 }
