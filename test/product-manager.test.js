@@ -297,16 +297,19 @@ test('bulk stock supports one shared value with an explicit review and one feed'
 test('bulk price supports different values per SKU and preserves the global price',async t=>{
   const f=fixture(t);
   f.current.variation.globalPrice={currency:'USD',value:12};
+  f.api.variation=async sku=>{const current=structuredClone(f.current);current.variation.sellerSku=sku;if(sku==='GLASS2')current.variation.id='55555555-5555-5555-5555-555555555555';return current;};
   await f.tools.catalog.bulkStart(user,user,shopId);
   await f.tap('Bulk price');
   await f.tap('Different value');
-  await f.tools.handle(user,user,'GLASS=9500');
+  await f.tools.handle(user,user,'GLASS=9500\\nGLASS2=10200');
   assert.match(f.replies.at(-1).text,/NGN 8000 → NGN 9500/);
+  assert.match(f.replies.at(-1).text,/GLASS2: NGN 8000 → NGN 10200/);
   await f.tap('Confirm all');
   const write=f.requests.find(r=>r.options.method==='POST');
   assert.equal(write.path,'/feeds/products/price');
+  assert.equal(write.options.body.products.length,2);
   assert.deepEqual(write.options.body.products[0].price,{currency:'USD',value:12});
-  assert.deepEqual(write.options.body.products[0].businessClients,[{businessClientCode:'jumia-ng',price:{currency:'NGN',value:9500,salePrice:{value:null,startAt:null,endAt:null}}}]);
+  assert.deepEqual(write.options.body.products.map(x=>x.businessClients[0].price.value),[9500,10200]);
 });
 test('bulk input rejects duplicate SKUs and invalid per-SKU prices before any write',async t=>{
   const f=fixture(t);
@@ -314,4 +317,20 @@ test('bulk input rejects duplicate SKUs and invalid per-SKU prices before any wr
   await assert.rejects(f.tools.catalog.bulkInput(user,user,'GLASS=10\nGLASS=20'),/unique/);
   await assert.rejects(f.tools.catalog.bulkInput(user,user,'GLASS=0'),/positive/);
   assert.equal(f.requests.filter(r=>r.options.method==='POST').length,0);
+});
+
+test('shared bulk stock value applies to every selected SKU',async t=>{
+  const f=fixture(t);
+  f.api.variation=async sku=>{const current=structuredClone(f.current);current.variation.sellerSku=sku;if(sku==='GLASS2')current.variation.id='55555555-5555-5555-5555-555555555555';return current;};
+  await f.tools.catalog.bulkStart(user,user,shopId);await f.tap('Bulk stock');await f.tap('Same value');
+  await f.tools.handle(user,user,'GLASS\\nGLASS2');await f.tools.handle(user,user,'18');await f.tap('Confirm all');
+  const write=f.requests.find(r=>r.options.method==='POST');
+  assert.deepEqual(write.options.body.products.map(x=>[x.sellerSku,x.stock]),[['GLASS',18],['GLASS2',18]]);
+});
+test('uncertain bulk write blocks another bulk batch until reviewed',async t=>{
+  const f=fixture(t);
+  await f.tools.catalog.bulkStart(user,user,shopId);await f.tap('Bulk stock');await f.tap('Different value');
+  await f.tools.handle(user,user,'GLASS=12');f.setFailure(true);await f.tap('Confirm all');
+  assert.equal(f.tools.catalog.bulkDraft(user).attempted,true);
+  await assert.rejects(f.tools.catalog.bulkStart(user,user,shopId),/uncertain result/);
 });
