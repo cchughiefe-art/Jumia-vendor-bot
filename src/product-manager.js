@@ -120,7 +120,7 @@ export class ProductManager {
     const d = this.draft(user); await this.shop(user, d.shopId, true);
     if (d.submitted || d.attempted) return this.t.reply(chat, d.submitted?'This product was submitted to Jumia. Check its update before making another change.':'This product submission is uncertain. Review its current Jumia state before starting another product with the same SKU.', [
       ...(d.submitted?[[{text:'Check product update',callback_data:'tools:feed:'+d.submitted}]]:[[{text:'Review operations',callback_data:'tools:review'}]]),home]);
-    const labels = { name:'Send the product name (3–200 characters).', description:'Describe the actual product: model, features, condition and what is included (20–10,000 characters).', sellerSku:'Choose the suggested SKU below, or type your own unique code.', variation:'Choose the actual colour or size below, or type another variation. Use Standard when there is no colour/size variation.', categorySearch:'Choose a suggested Jumia category, or type a keyword. Related terms such as Earbuds and Headsets are supported.', brandSearch:'Search the brand printed on the product or packaging. Generic is only for a genuinely unbranded product; it is not a substitute for a missing brand.', images:'Send 1–8 public HTTPS image links, separated by spaces. The first is the main image. Telegram photo download links contain a secret bot token and cannot be used. No public image-hosting service is configured.', price:'Send the regular selling price in ' + countryCurrency[this.t.config.country] + ' (no currency symbols).', stock:'Send the initial total stock (0–1,000,000).' };
+    const labels = { name:'Send the product name (3–200 characters).', description:'Describe the actual product: model, features, condition and what is included (20–10,000 characters).', sellerSku:'Choose the suggested SKU below, or type your own unique code.', variation:'Choose the actual colour or size below, or type another variation. Use Standard when there is no colour/size variation.', categorySearch:'Choose a suggested Jumia category, or type a keyword. Related terms such as Earbuds and Headsets are supported.', brandSearch:'Search the brand printed on the product or packaging. Generic is only for a genuinely unbranded product; it is not a substitute for a missing brand.', images:'Send product photos directly here, one at a time, or paste 1–8 public HTTPS image links. The first image is the main image. When finished, tap Done with images.', price:'Send the regular selling price in ' + countryCurrency[this.t.config.country] + ' (no currency symbols).', stock:'Send the initial total stock (0–1,000,000).' };
     if (d.step === 'review') return this.preview(user, chat, d);
     if (d.step === 'attribute') {
       d.attributeMode ||= 'required';
@@ -145,6 +145,7 @@ export class ProductManager {
       suggestions.push(this.t.choice(user,'catalogSuggested',{draft:d.id,step:d.step,input},'Use '+input));
     }
     if(d.step==='variation') for(const input of variationSuggestions(textValue(d.data.name)))suggestions.push(this.t.choice(user,'catalogSuggested',{draft:d.id,step:d.step,input},input));
+    if(d.step==='images'&&d.data.images?.length)suggestions.push(this.t.choice(user,'catalogImagesDone',{draft:d.id},'Done with images ('+d.data.images.length+')'));
     if(d.step==='brandSearch') {
       const hint=brandHint(textValue(d.data.name));
       if(hint)suggestions.push(this.t.choice(user,'catalogSearch',{draft:d.id,step:d.step,kind:'brands',keyword:hint},'Search '+hint+' (from product name)'));
@@ -274,7 +275,12 @@ export class ProductManager {
       if(this.t.store.get('productPending:'+user+':'+d.shopId+':'+input))throw Error('This SKU has an earlier submission needing review. Check the existing update before reusing it.');
       d.data.sellerSku=input;d.data.parentSku=input;
     } else if(d.step==='variation') { if(!input||input.length>100)throw Error('Enter a variation up to 100 characters.');d.data.variation=input; if(d.mode==='update')d.data.attributes=d.data.attributes.map(a=>a.name==='variation'?{...a,value:input}:a); }
-    else if(d.step==='images') d.data.images=imageUrls(input);
+    else if(d.step==='images') {
+      const incoming=imageUrls(input),merged=[...(d.data.images||[]),...incoming];
+      const unique=[...new Map(merged.map(item=>[item.url,item])).values()];
+      if(unique.length>8)throw Error('A product can have at most 8 images.');
+      d.data.images=unique.map((item,index)=>({...item,primary:index===0}));
+    }
     else if(d.step==='price') {
       const currency=countryCurrency[this.t.config.country];if(!currency)throw Error('This country currency is not configured.');
       if(!/^[1-9]\d{0,8}(?:\.\d{1,2})?$/.test(input))throw Error('Enter a positive amount with up to two decimal places.');
@@ -288,11 +294,33 @@ export class ProductManager {
     if(d.step==='attribute'){d.attributeIndex=0;}
     this.save(user,d);return this.prompt(user,chat);
   }
+  async addPhoto(user,chat,message) {
+    const d=this.draft(user);await this.shop(user,d.shopId,true);
+    if(d.step!=='images'||d.mode!=='create')throw Error('Photos can only be added during the product Images step.');
+    const photo=message?.photo?.at(-1);
+    if(!photo?.file_id)throw Error('Telegram did not provide a usable photo. Please send it again.');
+    const images=d.data.images||[];
+    if(images.length>=8)throw Error('This product already has 8 images. Tap Done with images to continue.');
+    if(typeof this.t.uploadProductImage!=='function')throw Error('Direct photo upload is not configured. Use a public HTTPS image link instead.');
+    const url=await this.t.uploadProductImage(photo.file_id);
+    if(images.some(image=>image.url===url))throw Error('That photo is already in this product draft.');
+    d.data.images=[...images,{url,primary:images.length===0}];
+    this.save(user,d,{checkpoint:false});
+    this.t.flows.set(user,{kind:'catalogInput',expires:Date.now()+600000});
+    return this.t.reply(chat,'Photo saved ('+d.data.images.length+'/8). Send another photo, or tap Done with images to continue.',[
+      this.t.choice(user,'catalogImagesDone',{draft:d.id},'Done with images'),this.backButton(user,d),home
+    ]);
+  }
   async select(user,chat,operation,value) {
     if(operation==='catalogBack')return this.back(user,chat,value);
     if(operation==='catalogList')return this.list(user,chat,value);
     if(operation==='catalogNew')return this.begin(user,chat,value);
     if(operation==='catalogResume'){const d=this.draft(user);if(d.shopId!==value.shopId)throw Error('Draft belongs to another shop.');return this.prompt(user,chat);}
+    if(operation==='catalogImagesDone') {
+      const d=this.draft(user);await this.shop(user,d.shopId,true);
+      if(d.id!==value.draft||d.step!=='images'||!d.data.images?.length)throw Error('Add at least one product photo before continuing.');
+      d.step='price';this.save(user,d);return this.prompt(user,chat);
+    }
     if(operation==='catalogEdit'||operation==='catalogPrice'||operation==='catalogStatus')return this.edit(user,chat,operation,value);
     if(operation==='catalogSubmit')return this.submit(user,chat,value);
     if(operation==='catalogBulkStart')return this.bulkStart(user,chat,value.shopId);
