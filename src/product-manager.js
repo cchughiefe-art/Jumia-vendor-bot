@@ -268,7 +268,7 @@ export class ProductManager {
     const d=this.draft(user),shop=await this.shop(user,d.shopId,true),api=this.t.getApi(shop);
     if(!['categories','brands'].includes(kind)||d.step!==(kind==='categories'?'categorySearch':'brandSearch'))throw Error('Search step changed. Use the current product step.');
     keyword=keyword?.trim();if(!keyword||keyword.length>200)throw Error('Send a search term up to 200 characters.');
-    const productName=kind==='categories'?textValue(d.data.name):'';
+    const productName=kind==='categories'&&suggested?textValue(d.data.name):'';
     const queries=[...new Set([keyword,productName].map(value=>String(value||'').trim()).filter(Boolean))];
     const continuing=start>1&&d.lookup?.kind===kind&&d.lookup.keyword===keyword;
     const prior=continuing?(d.lookup.rows||[]):[];
