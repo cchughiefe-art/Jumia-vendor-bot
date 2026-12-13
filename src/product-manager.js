@@ -421,12 +421,17 @@ export class ProductManager {
     }
     if(operation==='catalogBulkMethod'){
       if(d.stage!=='method'||!['same','different'].includes(value.method))throw Error('Choose the current bulk method.');
-      if(d.kind!=='price'||!d.skus?.length)throw Error('Select products before entering prices.');
+      if(d.kind==='price'&&d.selected?.length&&!d.skus?.length)throw Error('Select products before entering prices.');
+      if(!d.skus?.length)throw Error('Enter seller SKUs first.');
       d.method=value.method;d.stage=value.method==='same'?'value':'mapping';d.expires=Date.now()+1800000;this.t.store.set(this.bulkKey(user),d);
       this.t.flows.set(user,{kind:'catalogBulkInput',expires:d.expires});
-      const prompt=value.method==='same'
-        ?'Enter one price in '+countryCurrency[this.t.config.country]+'. It will apply to all '+d.skus.length+' selected products.'
-        :'Enter '+d.skus.length+' prices, one per line, in this exact product order:\n'+d.selected.map((item,i)=>(i+1)+'. '+item.label+' ('+item.sku+')').join('\n');
+      const prompt=d.kind==='price'&&d.selected?.length
+        ? value.method==='same'
+          ?'Enter one price in '+countryCurrency[this.t.config.country]+'. It will apply to all '+d.skus.length+' selected products.'
+          :'Enter '+d.skus.length+' prices, one per line, in this exact product order:\n'+d.selected.map((item,i)=>(i+1)+'. '+item.label+' ('+item.sku+')').join('\n')
+        : value.method==='same'
+          ?'Send up to 20 seller SKUs, one per line. I will apply one shared '+d.kind+' value to all of them.'
+          :'Send up to 20 lines in SKU=VALUE format, one product per line. Example: ITEM-001=9500';
       return this.t.reply(chat,shop.name+'\n'+prompt,[this.t.choice(user,'catalogBulkCancel',{id:d.id},'Cancel'),home]);
     }
     if(operation==='catalogBulkConfirm')return this.bulkConfirm(user,chat,d,value);
