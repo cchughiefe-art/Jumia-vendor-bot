@@ -19,23 +19,25 @@ export function createTelegramUpdateProcessor({
       incoming = { ...incoming, callback_query: { ...callback, data: action } };
     }
     vendorProgress.observe(callback?.from || message.from, {
-      started: /^\/start(?:@\w+)?(?:\s|$)/.test(action),
+      started: /^\\/start(?:@\\w+)?(?:\\s|$)/.test(action),
       demo: action.startsWith('tools:demo'),
       whatsappStep: action === 'tools:whatsapp' ? 'number' : ['tools:verify', 'tools:resendVerify'].includes(action) ? 'code' : undefined
     });
     const context = navigation.enter(user, action);
-    // Keep the active menu for ordinary forms and receipt uploads, but let
-    // product-creation text/photo replies start the next prompt beneath the
-    // seller's message. Button callbacks always edit their own menu.
-    const flow = sellerTools.flows?.get(user);
-    const catalogReply = !callback && flow?.kind === 'catalogInput' && flow.expires > Date.now();
-    const menuKey = 'telegramMenuMessage:' + user;
-    if (callback && typeof message.text === 'string' && Number.isInteger(message.message_id)) {
+    // Product creation is the only flow that starts each next prompt beneath
+    // the seller's text/photo. Other forms continue editing their active menu.
+    const flows = sellerTools.flows;
+    const flow = flows && typeof flows.get === 'function' ? flows.get(user) : undefined;
+    const legacyCatalogFlow = flows && typeof flows.has === 'function' && flows.has(user);
+    const catalogReply = !callback && (
+      (flow?.kind === 'catalogInput' && (!flow.expires || flow.expires > Date.now())) ||
+      (!flow && legacyCatalogFlow)
+    );
+    if (callback && Number.isInteger(message.message_id)) {
       context.messageId = message.message_id;
-      store.set(menuKey, message.message_id);
     } else if (!callback && !catalogReply) {
-      const menuMessageId = store.get(menuKey);
-      if (Number.isInteger(menuMessageId)) context.messageId = menuMessageId;
+      const activeMenu = store.get('telegramMenu:' + user);
+      if (Number.isInteger(activeMenu?.messageId)) context.messageId = activeMenu.messageId;
     }
     return navigationContext.run(context, () => processBody(incoming));
   };
