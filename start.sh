@@ -13,5 +13,5 @@ if [ ! -f .env ]; then
   exit 1
 fi
 
-npm ci --ignore-scripts
+npm ci
 exec node start.mjs
