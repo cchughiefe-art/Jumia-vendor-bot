@@ -55,7 +55,8 @@ test('ordinary form text replies continue editing the active menu', async () => 
   await h.process({ message: { from: { id: 42 }, chat: { id: 42, type: 'private' }, text: 'Please help' } });
   assert.equal(h.contexts[0].messageId, 91);
 });
-\ntest('start, demo and WhatsApp steps are observed consistently', async () => {
+
+test('start, demo and WhatsApp steps are observed consistently', async () => {
   const h = setup();
   await h.process({ message: { from: { id: 42 }, chat: { id: 42, type: 'private' }, text: '/start payload' } });
   assert.deepEqual(h.calls.find(x => x[0] === 'observe')[2], { started: true, demo: false, whatsappStep: undefined });
