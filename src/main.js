@@ -22,6 +22,7 @@ import { createSellerAlertConfigurator } from './notifications/seller-alert-conf
 import { createOrderAlertStatus } from './notifications/order-alert-status.js';
 import { createSellerNotificationDelivery } from './notifications/seller-notification-delivery.js';
 import { createSellerOrderDiscovery } from './notifications/seller-order-discovery.js';
+import { createDailyOrderSummary } from './notifications/daily-order-summary.js';
 import { createSellerDashboard } from './orders/seller-dashboard.js';
 import { createSellerShopClient } from './jumia/seller-shop-client.js';
 import { createOutboxDelivery } from './notifications/outbox-delivery.js';
@@ -306,6 +307,9 @@ const sellerOrderDiscovery = createSellerOrderDiscovery({
 });
 const scanSellerAlerts = sellerOrderDiscovery.scanSellerAlerts;
 
+const dailyOrderSummaryService = createDailyOrderSummary({ store, sellerShopApi, telegramReply });
+const sendDailyOrderSummary = dailyOrderSummaryService.sendDailyOrderSummary;
+
 const orderAlertStatus = createOrderAlertStatus({
   store, getShops: user => sellerTools.shops(user), release: process.env.APP_RELEASE_SHA || 'local',
   whatsappOnline: () => wa.online, ownerPhone: c.ownerPhone,
@@ -401,7 +405,7 @@ function tick() {
     automaticFulfillment: () => sellerTools.autoFulfillment.tick(),
     deliverAdminAlerts: () => sellerTools.autoFulfillment.deliverAdminAlerts(),
     scanStockWatches, scanStockCatalog, sellerToolsTick: () => sellerTools.tick(),
-    deliverOrderPhotos, checkReliability, scheduledBackup, prune: () => store.prune()
+    deliverOrderPhotos, checkReliability, scheduledBackup, dailyOrderSummary: sendDailyOrderSummary, prune: () => store.prune()
   });
 }
 const backupDirectory = resolve(process.env.BACKUP_DIR || process.env.DATA_DIR || './data', process.env.BACKUP_DIR ? '.' : 'backups');
