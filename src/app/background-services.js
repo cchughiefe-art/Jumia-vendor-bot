@@ -5,7 +5,7 @@ export function registerBackgroundServices({
   deliverTelegramReplies, deliverTelegramNotices, discardLegacyOrderNotices,
   scanShipmentWatches, scanSellerAlerts, deliverSellerNotifications, scanStockCatalog,
   automaticFulfillment, deliverAdminAlerts, scanStockWatches, sellerToolsTick,
-  deliverOrderPhotos, checkReliability, scheduledBackup, prune
+  deliverOrderPhotos, checkReliability, scheduledBackup, dailyOrderSummary, prune
 }) {
   const service = (name, work) => supervisor.add(name, intervalMs, async () => {
     await work();
@@ -21,6 +21,7 @@ export function registerBackgroundServices({
     service('ownerAlerts', async () => { if (wa.online) await discardLegacyOrderNotices(); });
     service('orderUpdates', scanShipmentWatches);
     service('sellerAlerts', scanSellerAlerts);
+    if (dailyOrderSummary) supervisor.add('dailyOrderSummary', 60000, dailyOrderSummary, { timeoutMs: 900000 });
     service('sellerDelivery', deliverSellerNotifications);
     service('automaticFulfilment', automaticFulfillment);
     service('automaticFulfilmentAdmin', deliverAdminAlerts);
