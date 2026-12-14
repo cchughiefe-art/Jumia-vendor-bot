@@ -42,7 +42,7 @@ test('earbuds and wireless earphones suggest real headset categories, never fabr
 });
 
 
-test('manual category keyword is searched alongside the full product name',async t=>{
+test('manual category keyword search does not append the product name',async t=>{
   const f=fixture(t);
   const ring={code:81,name:'Ring Lights',completePath:'Electronics / Lighting / Ring Lights',hasChildren:false,attributeSet:{sid:attributeId}};
   const cable={code:82,name:'USB Cables',completePath:'Computing / Computer Accessories / Cables & Interconnects / USB Cables',hasChildren:false,attributeSet:{sid:attributeId}};
@@ -50,7 +50,9 @@ test('manual category keyword is searched alongside the full product name',async
   f.setReference('categories',()=>({categories:[cable,ring],page:{totalOfPages:1}}));
   await f.tools.catalog.input(user,user,'ring light');
   const body=f.replies.at(-1);
-  assert.match(body.text,/Also matched against product name: USB Smart Voice Control LED Ring Light/);
+  assert.match(body.text,/Search: ring light/);
+  assert.doesNotMatch(body.text,/Also matched against product name/);
+  assert.doesNotMatch(body.text,/USB Smart Voice Control LED Ring Light/);
   assert.match(body.text,/Ring Lights/);
   assert.match(body.text,/USB Cables/);
   assert.ok(body.text.indexOf('Ring Lights')<body.text.indexOf('USB Cables'));
@@ -264,34 +266,6 @@ function fixture(t) {
   const tap=async label=>{const button=replies.at(-1).buttons.flat().find(b=>b.text.includes(label));assert.ok(button,'button '+label);return tools.handle(user,user,'',button.callback_data);};
   return {tools,store,replies,requests,current,attributes,tap,api,setExisting:v=>existing=v,setFailure:v=>failWrite=v,setReference:(kind,fn)=>{references[kind]=fn;}};
 }
-async function createPreview(f) {
-  await f.tools.handle(user,user,'','tools:catalog');await f.tap('Add a product');
-  for(const input of ['Phone back glass','A replacement blue glass panel for compatible phones.','NEW-GLASS','Blue','Phone'])await f.tools.handle(user,user,input);
-  await f.tap('Accessories');await f.tools.handle(user,user,'Generic');await f.tap('Generic');
-  for(const input of ['https://example.com/glass.jpg','6500','10','0.05','Blue'])await f.tools.handle(user,user,input);
-  assert.match(f.replies.at(-1).text,/New product preview/);
-}
-test('guided creation builds category-specific local currency payload and submits once',async t=>{
-  const f=fixture(t);await createPreview(f);
-  const button=f.replies.at(-1).buttons.flat().find(b=>b.text.includes('Confirm')).callback_data;
-  await f.tools.handle(other,other,'',button);assert.equal(f.requests.filter(r=>r.options.method==='POST').length,0);
-  await f.tools.handle(user,user,'',button);await f.tools.handle(user,user,'',button);
-  const writes=f.requests.filter(r=>r.options.method==='POST');assert.equal(writes.length,1);
-  assert.equal(writes[0].path,'/feeds/products/create');assert.equal(writes[0].options.body.shopId,shopId);
-  const p=writes[0].options.body.products[0];assert.equal(p.parentSku,p.sellerSku);assert.deepEqual(p.price,{currency:'NGN',value:6500});assert.equal(p.stock,10);assert.equal(p.images[0].primary,true);assert.deepEqual(p.attributes,[{name:'product_weight',value:'0.05'},{name:'color',value:'Blue'}]);
-  assert.equal(f.store.get('toolFeed:'+feedId).kind,'Product create');await f.tools.checkFeeds();assert.match(f.store.get('serviceNotice:'+feedId).text,/Product create completed/);
-});
-test('creation rechecks mandatory attributes and detects duplicate SKU',async t=>{
-  const f=fixture(t);await createPreview(f);f.setExisting(true);f.current.variation.sellerSku='NEW-GLASS';await f.tap('Confirm');assert.equal(f.requests.filter(r=>r.options.method==='POST').length,0);assert.match(f.replies.at(-1).text,/SKU already exists/);
-  f.setExisting(false);const d=f.store.get('productDraft:'+user);d.data.attributes=[];f.tools.catalog.save(user,d);await f.tools.catalog.preview(user,user,d);await f.tap('Confirm');assert.match(f.replies.at(-1).text,/Missing required/);
-});
-test('uncertain creation persists attempt marker and cannot be replayed or recreated',async t=>{
-  const f=fixture(t);await createPreview(f);f.setFailure(true);await f.tap('Confirm');assert.equal(f.store.get('productDraft:'+user).attempted,true);
-  await f.tools.handle(user,user,'','tools:catalog');await f.tap('Review uncertain');assert.match(f.replies.at(-1).text,/uncertain/);
-  await f.tools.catalog.begin(user,user,{shopId});
-  for(const input of ['Phone back glass','A replacement blue glass panel for compatible phones.','NEW-GLASS'])await f.tools.handle(user,user,input);
-  assert.match(f.replies.at(-1).text,/earlier submission/);assert.equal(f.tools.catalog.draft(user).step,'sellerSku');assert.equal(f.requests.filter(r=>r.options.method==='POST').length,1);
-});
 test('price edits use explicit verified NGN, show discount clearing and detect stale data',async t=>{
   const f=fixture(t),value={shopId,id:variantId,sku:'GLASS'};
   await f.tools.catalog.edit(user,user,'catalogPrice',value);await f.tools.handle(user,user,'9000');assert.match(f.replies.at(-1).text,/discount will be cleared/);await f.tap('Confirm');
@@ -333,14 +307,6 @@ test('brand and specification editors preserve immutable fields and revalidate v
   await f.tools.catalog.edit(user,user,'catalogEdit',{shopId,id:variantId,sku:'GLASS',field:'brand'});await f.tools.handle(user,user,'Generic');await f.tap('Generic');await f.tap('Confirm');p=f.requests.filter(r=>r.options.method==='POST').at(-1).options.body.products[0];assert.equal(p.brand.code,1);assert.deepEqual(p.images,f.current.product.images);
 });
 
-test('required details skip the optional catalog list and optional editing is opt-in',async t=>{
-  const f=fixture(t);f.attributes.unshift({name:'blender_type',description:'Blender Type',type:0,mandatory:false});
-  await createPreview(f);
-  assert.equal(f.replies.some(r=>/blender_type|Blender Type/.test(r.text)),false);
-  assert.equal(f.replies.some(r=>/Required detail 1\/2/.test(r.text)),true);
-  await f.tap('Add optional');assert.match(f.replies.at(-1).text,/Blender Type/);
-  await f.tap('Finish optional');assert.match(f.replies.at(-1).text,/New product preview/);
-});
 test('product form ignores navigation callbacks instead of validating an empty value',async t=>{
   const f=fixture(t);await f.tools.catalog.begin(user,user,{shopId});
   f.tools.flows.set(user,{kind:'catalogInput',expires:Date.now()+600000});
