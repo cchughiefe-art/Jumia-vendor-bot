@@ -103,6 +103,22 @@ test('new sellers see guided setup and demo without any Jumia calls', async t =>
   assert.equal(calls, 0); assert.equal(f.feeds.length, 0);
 });
 
+test('seller dashboard separates free trial credits from the paid wallet balance',async t=>{
+  const f=fixture(t);f.connect(user);
+  f.store.set('billingAccount:'+user,{mode:'credits',trialEligible:true,createdAt:Date.now()});
+  f.tools.billing.startTrial(user);
+  f.tools.billing.saveBank(owner,'Test Bank | 0123456789 | Courage Test');
+  f.tools.billing.enable(owner);
+  const invoice=f.tools.billing.create(user,'single');
+  f.tools.billing.report(user,invoice.id,'CLAIM-123456');
+  f.tools.billing.approve(owner,invoice.id,'BANK-ONE-ORDER-123',20);
+  await f.tools.menu(user,user);
+  assert.match(f.replies.at(-1).text,/Free trial: 20\/20 free order alerts left/);
+  assert.match(f.replies.at(-1).text,/Paid order credits: 1 available/);
+  assert.doesNotMatch(f.replies.at(-1).text,/Total order credits/);
+  assert.equal(f.tools.billing.balance(user).available,21);
+});
+
 test('new vendor dashboard shows twenty free alerts and WhatsApp setup; staff never gets owner trial information',async t=>{
   const f=fixture(t);f.connect(user);f.store.set('billingAccount:'+user,{mode:'credits',trialEligible:true,createdAt:Date.now()});
   await f.tools.menu(user,user);
